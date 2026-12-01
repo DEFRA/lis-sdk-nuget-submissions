@@ -22,7 +22,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     private const string StartUrl = "/submission/12/345/6789/start";
     private const string ListUrl = "/submission/12/345/6789";
     private const string Animal = "UK123123123";
-    private const string DateOfBirth = """[{"key":"dob","value":"2026-11-01","type":"DATE"}]""";
+    private const string DateOfBirth = """[{"key":"dob","value":"2026-11-01","type":"DATEONLY"}]""";
 
     private SubmissionTestHost host = null!;
 
@@ -331,6 +331,40 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
             AnimalJson("draft", """[{"key":"dob","value":"x","type":"COLOUR"}]"""));
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    /// <summary>
+    /// Verifies: Saving should return 400 when two data items share a key, and store nothing.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingShouldReturn400ForDuplicateDataItemKeys()
+    {
+        var id = await StartAsync();
+
+        using var response = await PostAsync(
+            $"{ListUrl}/{id}/{Animal}",
+            AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATEONLY"},{"key":"dob","value":"2021-01-01","type":"DATEONLY"}]"""));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var animal = await Client.GetAsync($"{ListUrl}/{id}/{Animal}", TestContext.Current.CancellationToken);
+        animal.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>
+    /// Verifies: Saving treats keys that differ only by case as distinct, matching key lookups.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingShouldAcceptKeysThatDifferOnlyByCase()
+    {
+        var id = await StartAsync();
+
+        using var response = await PostAsync(
+            $"{ListUrl}/{id}/{Animal}",
+            AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATEONLY"},{"key":"DOB","value":"2021-01-01","type":"DATEONLY"}]"""));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     /// <summary>

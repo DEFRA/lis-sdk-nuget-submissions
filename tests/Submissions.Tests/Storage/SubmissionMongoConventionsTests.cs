@@ -32,7 +32,7 @@ public sealed class SubmissionMongoConventionsTests
                 {
                     AnimalId = "UK1",
                     Status = ItemStatus.Complete,
-                    Data = [new SubmissionDataItemDocument { Key = "dob", Value = "2026-11-01", Type = PropertyTypes.Date }],
+                    Data = [new SubmissionDataItemDocument { Key = "dob", Value = "2026-11-01", Type = PropertyTypes.DateOnly }],
                 },
             ],
         };
