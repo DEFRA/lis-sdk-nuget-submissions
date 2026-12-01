@@ -334,6 +334,40 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Verifies: Saving should return 400 when two data items share a key, and store nothing.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingShouldReturn400ForDuplicateDataItemKeys()
+    {
+        var id = await StartAsync();
+
+        using var response = await PostAsync(
+            $"{ListUrl}/{id}/{Animal}",
+            AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATE"},{"key":"dob","value":"2021-01-01","type":"DATE"}]"""));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var animal = await Client.GetAsync($"{ListUrl}/{id}/{Animal}", TestContext.Current.CancellationToken);
+        animal.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>
+    /// Verifies: Saving treats keys that differ only by case as distinct, matching key lookups.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingShouldAcceptKeysThatDifferOnlyByCase()
+    {
+        var id = await StartAsync();
+
+        using var response = await PostAsync(
+            $"{ListUrl}/{id}/{Animal}",
+            AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATE"},{"key":"DOB","value":"2021-01-01","type":"DATE"}]"""));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    /// <summary>
     /// Verifies: Saving should return 409 when the draft changed meanwhile.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
