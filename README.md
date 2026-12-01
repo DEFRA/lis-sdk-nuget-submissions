@@ -141,6 +141,21 @@ When upgrading from the document-based transfer API, change `TransferAsync(Submi
 `TransferAsync(SubmissionTransferRequest, ...)` and use `SubmissionId` instead of `HashId`. Custom repository
 implementations are no longer a public extension point; configure MongoDB through the database and installation options.
 
+### Reading data items
+
+`TryGetDataItem` finds a data item by key in any `DataItem[]`, such as an animal's `Data` in a transfer request:
+
+```csharp
+using Defra.Livestock.Sdk.Submissions.Models;
+
+if (animal.Data.TryGetDataItem("breed", out var breed))
+{
+    // use breed.Value and breed.Type
+}
+```
+
+Keys are compared case-insensitively. A null, empty or white-space key throws `DataItemKeyRequiredException`, and
+more than one item with the key throws `InvalidOperationException`.
 
 ### Cleanup
 

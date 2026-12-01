@@ -18,17 +18,9 @@ internal static class DataItemExtensions
             }
 
             var type = source.Type.Trim().ToUpperInvariant();
-            if (!PropertyTypes.IsSupported(type))
-            {
-                throw new UnsupportedDataItemTypeException(source.Key, source.Type, nameof(source.Type));
-            }
-
-            return new SubmissionDataItemDocument
-            {
-                Key = source.Key,
-                Value = source.Value,
-                Type = type,
-            };
+            return !PropertyTypes.IsSupported(type)
+                ? throw new UnsupportedDataItemTypeException(source.Key, source.Type, nameof(source.Type))
+                : new SubmissionDataItemDocument { Key = source.Key, Value = source.Value, Type = type, };
         }
     }
 }
