@@ -22,7 +22,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     private const string StartUrl = "/submission/12/345/6789/start";
     private const string ListUrl = "/submission/12/345/6789";
     private const string Animal = "UK123123123";
-    private const string DateOfBirth = """[{"key":"dob","value":"2026-11-01","type":"DATE"}]""";
+    private const string DateOfBirth = """[{"key":"dob","value":"2026-11-01","type":"DATEONLY"}]""";
 
     private SubmissionTestHost host = null!;
 
@@ -344,7 +344,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
 
         using var response = await PostAsync(
             $"{ListUrl}/{id}/{Animal}",
-            AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATE"},{"key":"dob","value":"2021-01-01","type":"DATE"}]"""));
+            AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATEONLY"},{"key":"dob","value":"2021-01-01","type":"DATEONLY"}]"""));
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         using var animal = await Client.GetAsync($"{ListUrl}/{id}/{Animal}", TestContext.Current.CancellationToken);
@@ -362,7 +362,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
 
         using var response = await PostAsync(
             $"{ListUrl}/{id}/{Animal}",
-            AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATE"},{"key":"DOB","value":"2021-01-01","type":"DATE"}]"""));
+            AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATEONLY"},{"key":"DOB","value":"2021-01-01","type":"DATEONLY"}]"""));
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }

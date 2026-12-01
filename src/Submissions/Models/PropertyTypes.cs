@@ -16,8 +16,11 @@ public static class PropertyTypes
     /// <summary>A string value.</summary>
     public const string String = "STRING";
 
-    /// <summary>A date value.</summary>
-    public const string Date = "DATE";
+    /// <summary>A date only value.</summary>
+    public const string DateOnly = "DATEONLY";
+
+    /// <summary>A date time value.</summary>
+    public const string DateTime = "DATETIME";
 
     /// <summary>An integer value.</summary>
     public const string Int = "INT";
@@ -33,5 +36,5 @@ public static class PropertyTypes
     /// </summary>
     /// <param name="type">The upper-case type.</param>
     /// <returns>True when the type is supported.</returns>
-    internal static bool IsSupported(string type) => type is String or Date or Int or Number or Bool;
+    internal static bool IsSupported(string type) => type is String or DateOnly or DateTime or Int or Number or Bool;
 }

@@ -154,6 +154,39 @@ if (animal.Data.TryGetDataItem("breed", out var breed))
 }
 ```
 
+`GetDataItemValue` returns the value directly, as stored, or as the item's `Type`:
+
+```csharp
+string? raw   = animal.Data.GetDataItemValue("breed");
+DateOnly dob  = animal.Data.GetDataItemValue<DateOnly>("dob");
+DateTime seen = animal.Data.GetDataItemValue<DateTime>("lastSeen");
+int? count    = animal.Data.GetDataItemValue<int?>("count");
+```
+
+| `Type` | Read as | Format |
+|---|---|---|
+| `STRING` | `string` | as stored |
+| `DATEONLY` | `DateOnly` | `yyyy-MM-dd` |
+| `DATETIME` | `DateTime` (UTC) | ISO 8601, e.g. `2026-11-01T09:30:00Z`; no offset is taken as UTC |
+| `INT` | `int` | invariant culture |
+| `NUMBER` | `decimal` | invariant culture, e.g. `42.5` |
+| `BOOL` | `bool` | `true` or `false`, any case |
+
+A missing key throws `DataItemNotFoundException`. Asking for a type that doesn't match the item's `Type` throws
+`DataItemTypeMismatchException`, a value that can't be parsed throws `InvalidDataItemValueException`, and an item whose
+`Type` isn't one of the above throws `UnsupportedDataItemTypeException`. A null value returns null; ask for the nullable
+form of a value type, such as `int?`, to read one, as `int` throws instead.
+
+For an optional item, pass `throwIfNotFound: false` to get the default instead of an exception when the key is missing:
+
+```csharp
+string? colour = animal.Data.GetDataItemValue("colour", throwIfNotFound: false);     // null if missing
+int? weight    = animal.Data.GetDataItemValue<int?>("weight", throwIfNotFound: false); // null if missing
+```
+
+Use the nullable form here too: `GetDataItemValue<int>` returns `0` for a missing key, which can't be told apart from a
+stored zero.
+
 Keys are compared case-insensitively. A null, empty or white-space key throws `DataItemKeyRequiredException`, and
 more than one item with the key throws `InvalidOperationException`.
 
