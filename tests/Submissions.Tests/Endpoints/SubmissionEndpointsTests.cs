@@ -23,6 +23,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     private const string ListUrl = "/submission/12/345/6789";
     private const string Animal = "UK123123123";
     private const string DateOfBirth = """[{"key":"dob","value":"2026-11-01","type":"DATEONLY"}]""";
+    private const string MovementDate = """[{"key":"movementDate","value":"2026-11-02","type":"dateonly"}]""";
 
     private SubmissionTestHost host = null!;
 
@@ -51,6 +52,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
 
         body.RootElement.GetProperty("submission-id").GetString().ShouldNotBeNullOrWhiteSpace();
         body.RootElement.GetProperty("animals").GetArrayLength().ShouldBe(0);
+        body.RootElement.GetProperty("properties").GetArrayLength().ShouldBe(0);
         body.RootElement.TryGetProperty("submitted-date", out _).ShouldBeFalse();
     }
 
@@ -383,6 +385,158 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Verifies: Properties should be saved, returned with the submission and sent with the transfer.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task PropertiesShouldBeSavedReturnedAndTransferred()
+    {
+        var id = await StartAsync();
+
+        using (var saved = await PostAsync($"{ListUrl}/{id}/properties", PropertiesJson(MovementDate)))
+        {
+            saved.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using (var body = await GetJsonAsync($"{ListUrl}/{id}"))
+        {
+            var property = body.RootElement.GetProperty("properties").EnumerateArray().ShouldHaveSingleItem();
+            property.GetProperty("key").GetString().ShouldBe("movementDate");
+            property.GetProperty("value").GetString().ShouldBe("2026-11-02");
+            property.GetProperty("type").GetString().ShouldBe(PropertyTypes.DateOnly);
+            body.RootElement.GetProperty("animals").GetArrayLength().ShouldBe(0);
+        }
+
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("complete", DateOfBirth))).Dispose();
+        using (var submitted = await PostAsync($"{ListUrl}/{id}"))
+        {
+            submitted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        var transferred = host.Transfer.Transferred.ShouldHaveSingleItem();
+        transferred.Properties.GetDataItemValue<DateOnly>("movementDate").ShouldBe(new DateOnly(2026, 11, 2));
+        transferred.Animals.ShouldHaveSingleItem().AnimalId.ShouldBe(Animal);
+    }
+
+    /// <summary>
+    /// Verifies: Both POST and PATCH replace the full set of properties and leave the animals alone.
+    /// </summary>
+    /// <param name="method">The HTTP method of the second save.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Theory]
+    [InlineData("POST")]
+    [InlineData("PATCH")]
+    public async Task SavingPropertiesShouldReplaceThemAndKeepTheAnimals(string method)
+    {
+        var id = await StartAsync();
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("complete", DateOfBirth))).Dispose();
+        (await PostAsync($"{ListUrl}/{id}/properties", PropertiesJson(MovementDate))).Dispose();
+
+        using var content = new StringContent(
+            PropertiesJson("""[{"key":"reference","value":"R1","type":"STRING"}]"""),
+            Encoding.UTF8,
+            "application/json");
+        using var request = new HttpRequestMessage(new HttpMethod(method), $"{ListUrl}/{id}/properties") { Content = content };
+        using var response = await Client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var stored = host.Repository.Stored.ShouldHaveSingleItem();
+        stored.Properties.ShouldHaveSingleItem().Key.ShouldBe("reference");
+        stored.Animals.ShouldHaveSingleItem().AnimalId.ShouldBe(Animal);
+    }
+
+    /// <summary>
+    /// Verifies: An empty array removes all properties.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingAnEmptyPropertiesArrayShouldRemoveThem()
+    {
+        var id = await StartAsync();
+        (await PostAsync($"{ListUrl}/{id}/properties", PropertiesJson(MovementDate))).Dispose();
+
+        using var response = await PostAsync($"{ListUrl}/{id}/properties", PropertiesJson("[]"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        host.Repository.Stored.ShouldHaveSingleItem().Properties.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies: Saving properties should return 400 for an invalid body and store nothing.
+    /// </summary>
+    /// <param name="json">The request body.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Theory]
+    [InlineData("""{"properties":[{"key":"a","value":"x","type":"COLOUR"}]}""")]
+    [InlineData("""{"properties":[{"key":"a","value":"1","type":"INT"},{"key":"a","value":"2","type":"INT"}]}""")]
+    [InlineData("""{"properties":[{"key":" ","value":"1","type":"INT"}]}""")]
+    [InlineData("""{"properties":[null]}""")]
+    [InlineData("""{"properties":null}""")]
+    [InlineData("""{}""")]
+    [InlineData(null)]
+    public async Task SavingPropertiesShouldReturn400ForAnInvalidBody(string? json)
+    {
+        var id = await StartAsync();
+
+        using var response = await PostAsync($"{ListUrl}/{id}/properties", json);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        host.Repository.Stored.ShouldHaveSingleItem().Properties.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies: Saving properties should return 404 for another CPH's submission and 409 once submitted.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingPropertiesShouldOnlyChangeTheCphsDrafts()
+    {
+        var id = await StartAsync();
+
+        using (var otherCph = await PostAsync($"/submission/98/765/4321/{id}/properties", PropertiesJson(MovementDate)))
+        {
+            otherCph.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("complete", DateOfBirth))).Dispose();
+        (await PostAsync($"{ListUrl}/{id}")).Dispose();
+
+        using var submitted = await PostAsync($"{ListUrl}/{id}/properties", PropertiesJson(MovementDate));
+
+        submitted.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        host.Repository.Stored.ShouldHaveSingleItem().Properties.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies: Saving properties should return 409 when the draft changed meanwhile.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingPropertiesShouldReturn409WhenTheDraftChangedMeanwhile()
+    {
+        var id = await StartAsync();
+        host.Repository.RejectNextReplace = true;
+
+        using var response = await PostAsync($"{ListUrl}/{id}/properties", PropertiesJson(MovementDate));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    /// <summary>
+    /// Verifies: Saving an animal should return 400 when its data is null.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingShouldReturn400WhenTheDataIsNull()
+    {
+        var id = await StartAsync();
+
+        using var response = await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("draft", "null"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    /// <summary>
     /// Verifies: Submit should retain the submission with submitted status and a timestamp.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
@@ -485,6 +639,8 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     }
 
     private static string AnimalJson(string status, string data) => $$"""{"status":"{{status}}","data":{{data}}}""";
+
+    private static string PropertiesJson(string properties) => $$"""{"properties":{{properties}}}""";
 
     private async Task<string> StartAsync()
     {

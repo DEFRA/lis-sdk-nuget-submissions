@@ -26,6 +26,7 @@ public sealed class SubmissionMongoConventionsTests
             Cph = "12/345/6789",
             CreatedDate = new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc),
             Status = SubmissionStatus.Draft,
+            Properties = [new SubmissionDataItemDocument { Key = "movementDate", Value = "2026-11-02", Type = PropertyTypes.DateOnly }],
             Animals =
             [
                 new SubmissionAnimalDocument
@@ -39,7 +40,8 @@ public sealed class SubmissionMongoConventionsTests
 
         var bson = submission.ToBsonDocument();
 
-        bson.Names.ShouldBe(["_id", "hashId", "cph", "createdDate", "submittedDate", "status", "version", "animals"]);
+        bson.Names.ShouldBe(["_id", "hashId", "cph", "createdDate", "submittedDate", "status", "version", "properties", "animals"]);
+        bson["properties"][0].AsBsonDocument.Names.ShouldBe(["key", "value", "type"]);
         var animal = bson["animals"][0].AsBsonDocument;
         animal.Names.ShouldBe(["animalId", "status", "data"]);
         animal["status"].AsString.ShouldBe("Complete");
@@ -59,6 +61,7 @@ public sealed class SubmissionMongoConventionsTests
                 "submittedDate": ISODate("2026-11-24T13:00:00Z"),
                 "status": "SUBMITTED",
                 "version": 7,
+                "properties": [{ "key": "movementDate", "value": "2026-11-02", "type": "DATEONLY" }],
                 "animals": [{
                     "animalId": "UK123",
                     "status": "Complete",
@@ -76,6 +79,10 @@ public sealed class SubmissionMongoConventionsTests
         submission.SubmittedDate.ShouldBe(new DateTime(2026, 11, 24, 13, 0, 0, DateTimeKind.Utc));
         submission.Status.ShouldBe(SubmissionStatus.Submitted);
         submission.Version.ShouldBe(7);
+        var property = submission.Properties.ShouldHaveSingleItem();
+        property.Key.ShouldBe("movementDate");
+        property.Value.ShouldBe("2026-11-02");
+        property.Type.ShouldBe(PropertyTypes.DateOnly);
         var animal = submission.Animals.ShouldHaveSingleItem();
         animal.AnimalId.ShouldBe("UK123");
         animal.Status.ShouldBe(ItemStatus.Complete);
@@ -84,5 +91,29 @@ public sealed class SubmissionMongoConventionsTests
         item.Value.ShouldBe("42");
         item.Type.ShouldBe(PropertyTypes.Int);
         submission.ToBsonDocument().ShouldBe(bson);
+    }
+
+    /// <summary>Reads documents saved before submissions had properties, treating them as having none.</summary>
+    [Fact]
+    public void ShouldReadDocumentsSavedBeforePropertiesWithNoProperties()
+    {
+        var bson = BsonDocument.Parse("""
+            {
+                "_id": "guid",
+                "hashId": "ABC-DEF-GHJ",
+                "cph": "12/345/6789",
+                "createdDate": ISODate("2026-11-24T12:00:00Z"),
+                "submittedDate": null,
+                "status": "DRAFT",
+                "version": 1,
+                "animals": []
+            }
+            """);
+
+        var submission = BsonSerializer.Deserialize<SubmissionDocument>(bson);
+
+        submission.Properties.ShouldBeEmpty();
+        submission.ToSubmissionResponse().Properties.ShouldBeEmpty();
+        submission.ToSubmissionTransferRequest().Properties.ShouldBeEmpty();
     }
 }

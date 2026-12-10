@@ -19,7 +19,7 @@ internal static class OpenApiMetadata
     {
         public const string Name = "GetSubmission";
         public const string Summary = "Gets a submission.";
-        public const string Description = "Returns the submission and animal summaries for the CPH supplied as county, parish and holding route segments. 404 when the submission is unknown or belongs to another CPH.";
+        public const string Description = "Returns the submission, its properties and animal summaries for the CPH supplied as county, parish and holding route segments. 404 when the submission is unknown or belongs to another CPH.";
     }
 
     public static class GetAnimal
@@ -41,6 +41,20 @@ internal static class OpenApiMetadata
         public const string Name = "PatchSubmissionAnimal";
         public const string Summary = UpsertAnimal.Summary;
         public const string Description = UpsertAnimal.Description;
+    }
+
+    public static class UpsertProperties
+    {
+        public const string Name = "UpsertSubmissionProperties";
+        public const string Summary = "Saves a submission's properties.";
+        public const string Description = "Replaces the draft's own properties, the data items that belong to the submission rather than to any one animal. Both POST and PATCH replace the full set; omitted properties are removed. The CPH is supplied as county, parish and holding route segments. 400 for a missing or invalid body, 404 when the submission is unknown or belongs to another CPH, 409 for a submitted or concurrently changed submission.";
+    }
+
+    public static class PatchProperties
+    {
+        public const string Name = "PatchSubmissionProperties";
+        public const string Summary = UpsertProperties.Summary;
+        public const string Description = UpsertProperties.Description;
     }
 
     public static class DeleteAnimal

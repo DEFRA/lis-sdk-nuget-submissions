@@ -4,7 +4,7 @@ Part of the Livestock Information Service (LIS), which lets livestock keepers, o
 delegates record and manage their animals.
 
 `Defra.Livestock.Sdk.Submissions` is the submission process shared by the LIS BE4FE services: draft submissions per
-CPH stored in MongoDB, the animals and typed data items in it, the BFF framework `/submission` endpoints, and the hook
+CPH stored in MongoDB, the submission's own properties and its animals as typed data items, the BFF framework `/submission` endpoints, and the hook
 that transfers a completed submission downstream.
 
 Used by: [be4fe-cattle-register](https://github.com/DEFRA/lis-be4fe-cattle-register) (birth) and
@@ -83,7 +83,8 @@ All take the CPH as `{county}/{parish}/{holding}` route segments.
 |---|---|---|
 | GET | `/submission/{cph}` | Lists the CPH's submissions, newest first |
 | GET | `/submission/{cph}/start` | Resumes the latest draft, creating one if none exists; `?key={submissionId}` resumes that draft |
-| GET | `/submission/{cph}/{submissionId}` | Returns a submission and its animals |
+| GET | `/submission/{cph}/{submissionId}` | Returns a submission, its properties and its animals |
+| POST, PATCH | `/submission/{cph}/{submissionId}/properties` | Replaces the draft's properties |
 | GET | `/submission/{cph}/{submissionId}/{animalId}` | Returns an animal's status and data |
 | POST, PATCH | `/submission/{cph}/{submissionId}/{animalId}` | Replaces an animal's status and data, adding it if new |
 | DELETE | `/submission/{cph}/{submissionId}/{animalId}` | Removes an animal from a draft |
@@ -100,6 +101,7 @@ With the named installations above hosted at `https://localhost:5001`, CPH `12/3
 | Resume a specific register draft | GET | `https://localhost:5001/register-submissions/12/345/6789/start?key=ABC-DEF-GHJ` |
 | List register submissions | GET | `https://localhost:5001/register-submissions/12/345/6789` |
 | Get a register submission | GET | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ` |
+| Replace a register draft's properties | POST or PATCH | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ/properties` |
 | Get an animal | GET | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ/UK123123123` |
 | Add or replace an animal's data | POST or PATCH | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ/UK123123123` |
 | Delete an animal from a draft | DELETE | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ/UK123123123` |
@@ -114,6 +116,32 @@ creating one only when none exists. Successful transfer confirms receipt and ret
 
 For the default installation mapped with `app.MapSubmissionEndpoints()`, the equivalent start URL is
 `https://localhost:5001/submission/12/345/6789/start`. Replace the example host and port with your service's address.
+
+### Submission properties
+
+Properties are data items that belong to the submission as a whole rather than to any one animal, such as a movement
+date or a reference the host's journey collects once. They use the same `DataItem` key, value and type as animal data,
+and are checked the same way: keys are required and must be unique (case-sensitive), types must be one of those listed
+under [Reading data items](#reading-data-items), and invalid items return 400.
+
+Save them with a POST or PATCH to `/submission/{cph}/{submissionId}/properties`. Both replace the full set, so omitted
+properties are removed and an empty array removes them all:
+
+```json
+{
+  "properties": [
+    { "key": "movementDate", "value": "2026-11-02", "type": "DATEONLY" },
+    { "key": "reference", "value": "R1", "type": "STRING" }
+  ]
+}
+```
+
+Only drafts can change: a submitted draft returns 409, as for animals. Saving properties does not change the animals.
+`SubmissionResponse.Properties` returns them, and `SubmissionTransferRequest.Properties` sends them downstream. A
+submission saved before properties existed has none. In code, call `ISubmissionService.UpsertPropertiesAsync` with a
+`SubmissionPropertiesRequest`.
+
+Because `properties` is a fixed route segment, POST and PATCH can't save an animal whose id is `properties`.
 
 ### Exceptions the host maps
 
@@ -133,7 +161,7 @@ downstream service cannot take it: the submission stays a draft and the caller c
 `NotConfiguredSubmissionTransfer` always does this, and stands in until a host's transfer is built.
 
 Transfer implementations receive a `SubmissionTransferRequest` POCO containing the public `SubmissionId`, `Cph`,
-`CreatedDate`, and all `Animals` with their status and full `DataItem` values. MongoDB document types, internal ids,
+`CreatedDate`, the submission's `Properties`, and all `Animals` with their status and full `DataItem` values. MongoDB document types, internal ids,
 and optimistic concurrency versions are not exposed. Mapping creates a separate object graph so a transfer cannot
 mutate stored submissions through its request.
 
@@ -143,7 +171,8 @@ implementations are no longer a public extension point; configure MongoDB throug
 
 ### Reading data items
 
-`TryGetDataItem` finds a data item by key in any `DataItem[]`, such as an animal's `Data` in a transfer request:
+`TryGetDataItem` finds a data item by key in any `DataItem[]`, such as an animal's `Data` or the submission's
+`Properties` in a transfer request:
 
 ```csharp
 using Defra.Livestock.Sdk.Submissions.Models;
@@ -161,6 +190,7 @@ string? raw   = animal.Data.GetDataItemValue("breed");
 DateOnly dob  = animal.Data.GetDataItemValue<DateOnly>("dob");
 DateTime seen = animal.Data.GetDataItemValue<DateTime>("lastSeen");
 int? count    = animal.Data.GetDataItemValue<int?>("count");
+DateOnly moved = submission.Properties.GetDataItemValue<DateOnly>("movementDate");
 ```
 
 | `Type` | Read as | Format |
@@ -233,7 +263,7 @@ conventions the host registers. The repository creates these indexes on first us
 
 A CPH may have multiple drafts. A start without a key resumes its latest draft by creation date, creating one
 only when no draft exists. Supplying
-`?key={submissionId}` resumes that draft and preserves its animals and data. An unknown key or a draft from another
+`?key={submissionId}` resumes that draft and preserves its properties, animals and data. An unknown key or a draft from another
 CPH returns 404; a submitted key returns 409. On first use, the repository removes the
 legacy `unique_draft_per_cph` index if it exists. The database user needs permission to drop that index.
 

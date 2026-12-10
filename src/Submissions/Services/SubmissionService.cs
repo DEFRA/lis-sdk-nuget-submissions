@@ -99,6 +99,19 @@ internal sealed partial class SubmissionService(
         await SaveAsync(submission, cancellationToken);
     }
 
+    public async Task UpsertPropertiesAsync(
+        string cph,
+        string submissionId,
+        SubmissionPropertiesRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var submission = await GetRequiredDraftAsync(cph, submissionId, cancellationToken);
+        submission.Properties = request.Properties.ToSubmissionDataItemDocuments(nameof(request.Properties));
+        await SaveAsync(submission, cancellationToken);
+    }
+
     public async Task DeleteAnimalAsync(
         string cph,
         string submissionId,

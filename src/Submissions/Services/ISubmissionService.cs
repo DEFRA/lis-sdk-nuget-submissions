@@ -71,6 +71,16 @@ public interface ISubmissionService
     Task UpsertAnimalAsync(string cph, string submissionId, string animalId, AnimalRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Replaces a draft's own properties, the data that belongs to the submission rather than to any one animal.
+    /// </summary>
+    /// <param name="cph">The county/parish/holding number.</param>
+    /// <param name="submissionId">The submission id.</param>
+    /// <param name="request">The properties, which replace any saved before.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
+    Task UpsertPropertiesAsync(string cph, string submissionId, SubmissionPropertiesRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Removes an animal from a draft.
     /// </summary>
     /// <param name="cph">The county/parish/holding number.</param>

@@ -39,6 +39,10 @@ internal sealed class SubmissionDocument
     [BsonElement("version")]
     public int Version { get; set; }
 
+    /// <summary>Gets or sets the submission's own data items, kept apart from any animal's data.</summary>
+    [BsonElement("properties")]
+    public List<SubmissionDataItemDocument> Properties { get; set; } = [];
+
     /// <summary>Gets or sets the submission's animals.</summary>
     [BsonElement("animals")]
     public List<SubmissionAnimalDocument> Animals { get; set; } = [];
