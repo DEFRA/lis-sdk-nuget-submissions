@@ -16,6 +16,7 @@ internal static class SubmissionDocumentExtensions
                 Cph = source.Cph,
                 CreatedDate = ToUtcOffset(source.CreatedDate),
                 Animals = source.Animals.Select(animal => animal.ToAnimalResponse()).ToArray(),
+                Properties = source.ToDataItems(),
             };
         }
 
@@ -28,8 +29,14 @@ internal static class SubmissionDocumentExtensions
                 CreatedDate = ToUtcOffset(source.CreatedDate),
                 AnimalCount = source.Animals.Count,
                 Animals = source.ToAnimalSummaries(),
+                Properties = source.ToDataItems(),
                 SubmittedDate = ToUtcOffset(source.SubmittedDate),
             };
+        }
+
+        public DataItem[] ToDataItems()
+        {
+            return [.. (source.Properties ?? []).Select(item => item.ToDataItem())];
         }
 
         public List<SubmissionAnimalSummary> ToAnimalSummaries()

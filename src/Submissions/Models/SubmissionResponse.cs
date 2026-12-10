@@ -26,6 +26,10 @@ public sealed class SubmissionResponse
     [Description("The submission's animals.")]
     public IReadOnlyCollection<SubmissionAnimalSummary> Animals { get; init; } = [];
 
+    /// <summary>Gets the submission's own properties, the data that belongs to the submission rather than to any one animal.</summary>
+    [Description("The submission's own properties.")]
+    public DataItem[] Properties { get; init; } = [];
+
     /// <summary>Gets the submission's status.</summary>
     [Description("The submission's status.")]
     public required string Status { get; init; }

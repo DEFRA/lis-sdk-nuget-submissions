@@ -83,6 +83,10 @@ Defra.Livestock.Sdk.Submissions.Models.SubmissionListResponse
 Defra.Livestock.Sdk.Submissions.Models.SubmissionListResponse.SubmissionListResponse() -> void
 Defra.Livestock.Sdk.Submissions.Models.SubmissionListResponse.Submissions.get -> System.Collections.Generic.IReadOnlyCollection<Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse!>!
 Defra.Livestock.Sdk.Submissions.Models.SubmissionListResponse.Submissions.init -> void
+Defra.Livestock.Sdk.Submissions.Models.SubmissionPropertiesRequest
+Defra.Livestock.Sdk.Submissions.Models.SubmissionPropertiesRequest.Properties.get -> Defra.Livestock.Sdk.Submissions.Models.DataItem![]!
+Defra.Livestock.Sdk.Submissions.Models.SubmissionPropertiesRequest.Properties.init -> void
+Defra.Livestock.Sdk.Submissions.Models.SubmissionPropertiesRequest.SubmissionPropertiesRequest() -> void
 Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse
 Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.AnimalCount.get -> int
 Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.AnimalCount.init -> void
@@ -90,6 +94,8 @@ Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.Animals.get -> System.
 Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.Animals.init -> void
 Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.CreatedDate.get -> System.DateTimeOffset
 Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.CreatedDate.init -> void
+Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.Properties.get -> Defra.Livestock.Sdk.Submissions.Models.DataItem![]!
+Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.Properties.init -> void
 Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.Status.get -> string!
 Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.Status.init -> void
 Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse.SubmissionId.get -> string!
@@ -105,6 +111,8 @@ Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest.Cph.get -> stri
 Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest.Cph.init -> void
 Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest.CreatedDate.get -> System.DateTimeOffset
 Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest.CreatedDate.init -> void
+Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest.Properties.get -> Defra.Livestock.Sdk.Submissions.Models.DataItem![]!
+Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest.Properties.init -> void
 Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest.SubmissionId.get -> string!
 Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest.SubmissionId.init -> void
 Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest.SubmissionTransferRequest() -> void
@@ -118,6 +126,7 @@ Defra.Livestock.Sdk.Submissions.Services.ISubmissionService.StartAsync(string! c
 Defra.Livestock.Sdk.Submissions.Services.ISubmissionService.StartAsync(string! cph, string? key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Defra.Livestock.Sdk.Submissions.Models.SubmissionResponse!>!
 Defra.Livestock.Sdk.Submissions.Services.ISubmissionService.SubmitAsync(string! cph, string! submissionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Defra.Livestock.Sdk.Submissions.Services.ISubmissionService.UpsertAnimalAsync(string! cph, string! submissionId, string! animalId, Defra.Livestock.Sdk.Submissions.Models.AnimalRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Defra.Livestock.Sdk.Submissions.Services.ISubmissionService.UpsertPropertiesAsync(string! cph, string! submissionId, Defra.Livestock.Sdk.Submissions.Models.SubmissionPropertiesRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Defra.Livestock.Sdk.Submissions.Services.ISubmissionTransfer
 Defra.Livestock.Sdk.Submissions.Services.ISubmissionTransfer.TransferAsync(Defra.Livestock.Sdk.Submissions.Models.SubmissionTransferRequest! submission, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Defra.Livestock.Sdk.Submissions.Services.NotConfiguredSubmissionTransfer

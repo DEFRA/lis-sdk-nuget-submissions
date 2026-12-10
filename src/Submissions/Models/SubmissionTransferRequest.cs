@@ -20,4 +20,7 @@ public sealed class SubmissionTransferRequest
 
     /// <summary>Gets all animals with their status and full data items.</summary>
     public required IReadOnlyCollection<AnimalResponse> Animals { get; init; }
+
+    /// <summary>Gets the submission's own properties, the data that belongs to the submission rather than to any one animal.</summary>
+    public DataItem[] Properties { get; init; } = [];
 }

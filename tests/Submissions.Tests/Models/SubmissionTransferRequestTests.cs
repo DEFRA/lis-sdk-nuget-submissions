@@ -22,6 +22,11 @@ public sealed class SubmissionTransferRequestTests
             CreatedDate = new DateTime(2026, 11, 24, 12, 0, 0, DateTimeKind.Unspecified),
             Status = SubmissionStatus.Draft,
             Version = 7,
+            Properties =
+            [
+                new SubmissionDataItemDocument { Key = "movementDate", Value = "2026-11-02", Type = PropertyTypes.DateOnly },
+                new SubmissionDataItemDocument { Key = "reference", Value = null, Type = PropertyTypes.String },
+            ],
             Animals =
             [
                 new SubmissionAnimalDocument
@@ -44,6 +49,9 @@ public sealed class SubmissionTransferRequestTests
         request.SubmissionId.ShouldBe(document.HashId);
         request.Cph.ShouldBe(document.Cph);
         request.CreatedDate.ShouldBe(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero));
+        request.Properties.Length.ShouldBe(2);
+        request.Properties.GetDataItemValue<DateOnly>("movementDate").ShouldBe(new DateOnly(2026, 11, 2));
+        request.Properties.GetDataItemValue("reference").ShouldBeNull();
         request.Animals.Count.ShouldBe(2);
         var animal = request.Animals.First();
         animal.AnimalId.ShouldBe("UK123");
@@ -58,6 +66,10 @@ public sealed class SubmissionTransferRequestTests
 
         document.Animals[0].Data[0].Key.ShouldBe("weight");
         document.Animals[0].Data[0].Value.ShouldBe("42");
+
+        request.Properties[0] = new DataItem { Key = "replacement", Value = "changed", Type = PropertyTypes.String };
+
+        document.Properties[0].Key.ShouldBe("movementDate");
     }
 
     /// <summary>Exports no Mongo document or repository types to SDK consumers.</summary>
@@ -71,7 +83,7 @@ public sealed class SubmissionTransferRequestTests
         typeof(ISubmissionTransfer).GetMethod(nameof(ISubmissionTransfer.TransferAsync))!
             .GetParameters()[0].ParameterType.ShouldBe(typeof(SubmissionTransferRequest));
         typeof(SubmissionTransferRequest).GetProperties().Select(property => property.Name)
-            .ShouldBe(["SubmissionId", "Cph", "CreatedDate", "Animals"], ignoreOrder: true);
+            .ShouldBe(["SubmissionId", "Cph", "CreatedDate", "Animals", "Properties"], ignoreOrder: true);
         foreach (var type in exported.Where(type => type.Namespace == typeof(SubmissionTransferRequest).Namespace))
         {
             type.GetCustomAttributesData().ShouldNotContain(attribute =>

@@ -89,6 +89,25 @@ public static class SubmissionEndpoints
             .Produces<SubmissionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        // The literal properties segment takes precedence over the animalId parameter on POST and PATCH.
+        group.MapPost("/{county}/{parish}/{holding}/{submissionId}/properties", ([AsParameters] CphRoute cph, string submissionId, SubmissionPropertiesRequest? request, HttpContext context, CancellationToken token) => UpsertSubmissionProperties(cph, submissionId, request, ResolveService(context, name), token))
+            .WithName(name is null ? OpenApiMetadata.UpsertProperties.Name : name + "." + OpenApiMetadata.UpsertProperties.Name)
+            .WithSummary(OpenApiMetadata.UpsertProperties.Summary)
+            .WithDescription(OpenApiMetadata.UpsertProperties.Description)
+            .Produces(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        group.MapPatch("/{county}/{parish}/{holding}/{submissionId}/properties", ([AsParameters] CphRoute cph, string submissionId, SubmissionPropertiesRequest? request, HttpContext context, CancellationToken token) => UpsertSubmissionProperties(cph, submissionId, request, ResolveService(context, name), token))
+            .WithName(name is null ? OpenApiMetadata.PatchProperties.Name : name + "." + OpenApiMetadata.PatchProperties.Name)
+            .WithSummary(OpenApiMetadata.PatchProperties.Summary)
+            .WithDescription(OpenApiMetadata.PatchProperties.Description)
+            .Produces(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         group.MapGet("/{county}/{parish}/{holding}/{submissionId}/{animalId}", ([AsParameters] CphRoute cph, string submissionId, string animalId, HttpContext context, CancellationToken token) => GetSubmissionAnimal(cph, submissionId, animalId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.GetAnimal.Name : name + "." + OpenApiMetadata.GetAnimal.Name)
             .WithSummary(OpenApiMetadata.GetAnimal.Summary)
@@ -202,6 +221,23 @@ public static class SubmissionEndpoints
             cph.ToString(),
             submissionId,
             animalId,
+            request,
+            cancellationToken);
+        return TypedResults.Ok();
+    }
+
+    private static async Task<IResult> UpsertSubmissionProperties(
+        [AsParameters] CphRoute cph,
+        string submissionId,
+        SubmissionPropertiesRequest? request,
+        ISubmissionService submissionService,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        await submissionService.UpsertPropertiesAsync(
+            cph.ToString(),
+            submissionId,
             request,
             cancellationToken);
         return TypedResults.Ok();

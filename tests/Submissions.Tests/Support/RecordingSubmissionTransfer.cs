@@ -13,6 +13,8 @@ internal sealed class RecordingSubmissionTransfer : ISubmissionTransfer
 
     public List<string> TransferredIds { get; } = [];
 
+    public List<SubmissionTransferRequest> Transferred { get; } = [];
+
     public Task TransferAsync(SubmissionTransferRequest submission, CancellationToken cancellationToken = default)
     {
         if (FailWith is not null)
@@ -21,6 +23,7 @@ internal sealed class RecordingSubmissionTransfer : ISubmissionTransfer
         }
 
         TransferredIds.Add(submission.SubmissionId);
+        Transferred.Add(submission);
         return Task.CompletedTask;
     }
 }
