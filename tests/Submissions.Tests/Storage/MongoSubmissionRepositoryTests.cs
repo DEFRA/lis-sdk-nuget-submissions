@@ -314,6 +314,25 @@ public sealed class MongoSubmissionRepositoryTests
             Arg.Is<FilterDefinition<SubmissionDocument>>(definition => definition.Render(renderArgs).Equals(filter)), token);
     }
 
+    /// <summary>Deletes a submission in any status, but only at the expected version.</summary>
+    /// <param name="count">The Mongo deletion count.</param>
+    /// <param name="expected">Whether that version was deleted.</param>
+    /// <returns>The asynchronous test.</returns>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task ShouldDeleteOnlyTheExpectedVersionInAnyStatus(long count, bool expected)
+    {
+        collection.DeleteOneAsync(Arg.Any<FilterDefinition<SubmissionDocument>>(), token)
+            .Returns(new DeleteResult.Acknowledged(count));
+
+        (await repository.TryDeleteAsync("internal-id", 4, token)).ShouldBe(expected);
+
+        var filter = new BsonDocument { { "_id", "internal-id" }, { "version", 4 } };
+        await collection.Received(1).DeleteOneAsync(
+            Arg.Is<FilterDefinition<SubmissionDocument>>(definition => definition.Render(renderArgs).Equals(filter)), token);
+    }
+
     /// <summary>Error expiry never deletes drafts or submitted documents.</summary>
     /// <returns>The asynchronous test.</returns>
     [Fact]

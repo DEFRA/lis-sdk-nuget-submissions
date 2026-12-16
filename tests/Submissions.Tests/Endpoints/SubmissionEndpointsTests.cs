@@ -292,6 +292,28 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Verifies: PATCH should replace an animal's complete status and data, like POST.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task PatchShouldReplaceAnAnimal()
+    {
+        var id = await StartAsync();
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("draft", DateOfBirth))).Dispose();
+
+        using (var content = new StringContent(AnimalJson("complete", MovementDate), Encoding.UTF8, "application/json"))
+        using (var patched = await Client.PatchAsync($"{ListUrl}/{id}/{Animal}", content, TestContext.Current.CancellationToken))
+        {
+            patched.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using var animal = await GetJsonAsync($"{ListUrl}/{id}/{Animal}");
+        animal.RootElement.GetProperty("status").GetString().ShouldBe("complete");
+        var item = animal.RootElement.GetProperty("data").EnumerateArray().ShouldHaveSingleItem();
+        item.GetProperty("key").GetString().ShouldBe("movementDate");
+    }
+
+    /// <summary>
     /// Verifies: A submission should be deleted from the store.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
