@@ -52,6 +52,13 @@ internal interface ISubmissionRepository
     /// <returns>False when the stored submission has changed since it was read.</returns>
     Task<bool> TryReplaceDraftAsync(SubmissionDocument submission, int expectedVersion, CancellationToken cancellationToken = default);
 
+    /// <summary>Deletes a submission, as long as it is still at <paramref name="expectedVersion"/>.</summary>
+    /// <param name="id">The internal submission id.</param>
+    /// <param name="expectedVersion">The version that was read.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>False when the stored submission has changed since it was read, or no longer exists.</returns>
+    Task<bool> TryDeleteAsync(string id, int expectedVersion, CancellationToken cancellationToken = default);
+
     /// <summary>Deletes drafts created on or before the UTC cutoff. Other statuses are retained.</summary>
     /// <param name="cutoffUtc">The inclusive creation date cutoff.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

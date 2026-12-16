@@ -66,14 +66,20 @@ public static class SubmissionEndpoints
             .MapGroup("/" + routePrefix.Trim('/'))
             .WithTags(name ?? OpenApiMetadata.Tag);
 
-        group.MapGet("/{county}/{parish}/{holding}", ([AsParameters] CphRoute cph, HttpContext context, CancellationToken token) => ListSubmissions(cph, ResolveService(context, name), token))
+        group.MapGet(
+                "/{county}/{parish}/{holding}",
+                ([AsParameters] CphRoute cph, HttpContext context, CancellationToken token) =>
+                ListSubmissions(cph, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.ListSubmissions.Name : name + "." + OpenApiMetadata.ListSubmissions.Name)
             .WithSummary(OpenApiMetadata.ListSubmissions.Summary)
             .WithDescription(OpenApiMetadata.ListSubmissions.Description)
             .Produces<SubmissionListResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
-        group.MapGet("/{county}/{parish}/{holding}/start", ([AsParameters] CphRoute cph, string? key, HttpContext context, CancellationToken token) => StartSubmission(cph, key, ResolveService(context, name), token))
+        group.MapGet(
+                "/{county}/{parish}/{holding}/start",
+                ([AsParameters] CphRoute cph, string? key, HttpContext context, CancellationToken token) =>
+                StartSubmission(cph, key, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.StartSubmission.Name : name + "." + OpenApiMetadata.StartSubmission.Name)
             .WithSummary(OpenApiMetadata.StartSubmission.Summary)
             .WithDescription(OpenApiMetadata.StartSubmission.Description)
@@ -82,15 +88,32 @@ public static class SubmissionEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapGet("/{county}/{parish}/{holding}/{submissionId}", ([AsParameters] CphRoute cph, string submissionId, HttpContext context, CancellationToken token) => GetSubmission(cph, submissionId, ResolveService(context, name), token))
+        group.MapGet(
+                "/{county}/{parish}/{holding}/{submissionId}",
+                ([AsParameters] CphRoute cph, string submissionId, HttpContext context, CancellationToken token) =>
+                GetSubmission(cph, submissionId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.GetSubmission.Name : name + "." + OpenApiMetadata.GetSubmission.Name)
             .WithSummary(OpenApiMetadata.GetSubmission.Summary)
             .WithDescription(OpenApiMetadata.GetSubmission.Description)
             .Produces<SubmissionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapDelete(
+                "/{county}/{parish}/{holding}/{submissionId}",
+                ([AsParameters] CphRoute cph, string submissionId, HttpContext context, CancellationToken token) =>
+                DeleteSubmission(cph, submissionId, ResolveService(context, name), token))
+            .WithName(name is null ? OpenApiMetadata.DeleteSubmission.Name : name + "." + OpenApiMetadata.DeleteSubmission.Name)
+            .WithSummary(OpenApiMetadata.DeleteSubmission.Summary)
+            .WithDescription(OpenApiMetadata.DeleteSubmission.Description)
+            .Produces(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         // The literal properties segment takes precedence over the animalId parameter on POST and PATCH.
-        group.MapPost("/{county}/{parish}/{holding}/{submissionId}/properties", ([AsParameters] CphRoute cph, string submissionId, SubmissionPropertiesRequest? request, HttpContext context, CancellationToken token) => UpsertSubmissionProperties(cph, submissionId, request, ResolveService(context, name), token))
+        group.MapPost(
+                "/{county}/{parish}/{holding}/{submissionId}/properties",
+                ([AsParameters] CphRoute cph, string submissionId, SubmissionPropertiesRequest? request, HttpContext context, CancellationToken token) =>
+                UpsertSubmissionProperties(cph, submissionId, request, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.UpsertProperties.Name : name + "." + OpenApiMetadata.UpsertProperties.Name)
             .WithSummary(OpenApiMetadata.UpsertProperties.Summary)
             .WithDescription(OpenApiMetadata.UpsertProperties.Description)
@@ -99,7 +122,10 @@ public static class SubmissionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapPatch("/{county}/{parish}/{holding}/{submissionId}/properties", ([AsParameters] CphRoute cph, string submissionId, SubmissionPropertiesRequest? request, HttpContext context, CancellationToken token) => UpsertSubmissionProperties(cph, submissionId, request, ResolveService(context, name), token))
+        group.MapPatch(
+                "/{county}/{parish}/{holding}/{submissionId}/properties",
+                ([AsParameters] CphRoute cph, string submissionId, SubmissionPropertiesRequest? request, HttpContext context, CancellationToken token) =>
+                UpsertSubmissionProperties(cph, submissionId, request, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.PatchProperties.Name : name + "." + OpenApiMetadata.PatchProperties.Name)
             .WithSummary(OpenApiMetadata.PatchProperties.Summary)
             .WithDescription(OpenApiMetadata.PatchProperties.Description)
@@ -108,14 +134,20 @@ public static class SubmissionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapGet("/{county}/{parish}/{holding}/{submissionId}/{animalId}", ([AsParameters] CphRoute cph, string submissionId, string animalId, HttpContext context, CancellationToken token) => GetSubmissionAnimal(cph, submissionId, animalId, ResolveService(context, name), token))
+        group.MapGet(
+                "/{county}/{parish}/{holding}/{submissionId}/{animalId}",
+                ([AsParameters] CphRoute cph, string submissionId, string animalId, HttpContext context, CancellationToken token) =>
+                GetSubmissionAnimal(cph, submissionId, animalId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.GetAnimal.Name : name + "." + OpenApiMetadata.GetAnimal.Name)
             .WithSummary(OpenApiMetadata.GetAnimal.Summary)
             .WithDescription(OpenApiMetadata.GetAnimal.Description)
             .Produces<AnimalResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        group.MapPost("/{county}/{parish}/{holding}/{submissionId}/{animalId}", ([AsParameters] CphRoute cph, string submissionId, string animalId, AnimalRequest? request, HttpContext context, CancellationToken token) => UpsertSubmissionAnimal(cph, submissionId, animalId, request, ResolveService(context, name), token))
+        group.MapPost(
+                "/{county}/{parish}/{holding}/{submissionId}/{animalId}",
+                ([AsParameters] CphRoute cph, string submissionId, string animalId, AnimalRequest? request, HttpContext context, CancellationToken token) =>
+                UpsertSubmissionAnimal(cph, submissionId, animalId, request, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.UpsertAnimal.Name : name + "." + OpenApiMetadata.UpsertAnimal.Name)
             .WithSummary(OpenApiMetadata.UpsertAnimal.Summary)
             .WithDescription(OpenApiMetadata.UpsertAnimal.Description)
@@ -124,7 +156,10 @@ public static class SubmissionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapPatch("/{county}/{parish}/{holding}/{submissionId}/{animalId}", ([AsParameters] CphRoute cph, string submissionId, string animalId, AnimalRequest? request, HttpContext context, CancellationToken token) => UpsertSubmissionAnimal(cph, submissionId, animalId, request, ResolveService(context, name), token))
+        group.MapPatch(
+                "/{county}/{parish}/{holding}/{submissionId}/{animalId}",
+                ([AsParameters] CphRoute cph, string submissionId, string animalId, AnimalRequest? request, HttpContext context, CancellationToken token) =>
+                UpsertSubmissionAnimal(cph, submissionId, animalId, request, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.PatchAnimal.Name : name + "." + OpenApiMetadata.PatchAnimal.Name)
             .WithSummary(OpenApiMetadata.PatchAnimal.Summary)
             .WithDescription(OpenApiMetadata.PatchAnimal.Description)
@@ -133,7 +168,10 @@ public static class SubmissionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapDelete("/{county}/{parish}/{holding}/{submissionId}/{animalId}", ([AsParameters] CphRoute cph, string submissionId, string animalId, HttpContext context, CancellationToken token) => DeleteSubmissionAnimal(cph, submissionId, animalId, ResolveService(context, name), token))
+        group.MapDelete(
+                "/{county}/{parish}/{holding}/{submissionId}/{animalId}",
+                ([AsParameters] CphRoute cph, string submissionId, string animalId, HttpContext context, CancellationToken token) =>
+                DeleteSubmissionAnimal(cph, submissionId, animalId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.DeleteAnimal.Name : name + "." + OpenApiMetadata.DeleteAnimal.Name)
             .WithSummary(OpenApiMetadata.DeleteAnimal.Summary)
             .WithDescription(OpenApiMetadata.DeleteAnimal.Description)
@@ -142,7 +180,10 @@ public static class SubmissionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapPost("/{county}/{parish}/{holding}/{submissionId}", ([AsParameters] CphRoute cph, string submissionId, HttpContext context, CancellationToken token) => SubmitSubmission(cph, submissionId, ResolveService(context, name), token))
+        group.MapPost(
+                "/{county}/{parish}/{holding}/{submissionId}",
+                ([AsParameters] CphRoute cph, string submissionId, HttpContext context, CancellationToken token) =>
+                SubmitSubmission(cph, submissionId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.SubmitSubmission.Name : name + "." + OpenApiMetadata.SubmitSubmission.Name)
             .WithSummary(OpenApiMetadata.SubmitSubmission.Summary)
             .WithDescription(OpenApiMetadata.SubmitSubmission.Description)
@@ -191,6 +232,19 @@ public static class SubmissionEndpoints
             cph.ToString(),
             submissionId,
             cancellationToken));
+    }
+
+    private static async Task<IResult> DeleteSubmission(
+        [AsParameters] CphRoute cph,
+        string submissionId,
+        ISubmissionService submissionService,
+        CancellationToken cancellationToken)
+    {
+        await submissionService.DeleteSubmissionAsync(
+            cph.ToString(),
+            submissionId,
+            cancellationToken);
+        return TypedResults.Ok();
     }
 
     private static async Task<IResult> GetSubmissionAnimal(

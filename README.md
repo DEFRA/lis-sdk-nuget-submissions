@@ -84,6 +84,7 @@ All take the CPH as `{county}/{parish}/{holding}` route segments.
 | GET | `/submission/{cph}` | Lists the CPH's submissions, newest first |
 | GET | `/submission/{cph}/start` | Resumes the latest draft, creating one if none exists; `?key={submissionId}` resumes that draft |
 | GET | `/submission/{cph}/{submissionId}` | Returns a submission, its properties and its animals |
+| DELETE | `/submission/{cph}/{submissionId}` | Permanently deletes a submission in any status, with its properties and animals |
 | POST, PATCH | `/submission/{cph}/{submissionId}/properties` | Replaces the draft's properties |
 | GET | `/submission/{cph}/{submissionId}/{animalId}` | Returns an animal's status and data |
 | POST, PATCH | `/submission/{cph}/{submissionId}/{animalId}` | Replaces an animal's status and data, adding it if new |
@@ -101,6 +102,7 @@ With the named installations above hosted at `https://localhost:5001`, CPH `12/3
 | Resume a specific register draft | GET | `https://localhost:5001/register-submissions/12/345/6789/start?key=ABC-DEF-GHJ` |
 | List register submissions | GET | `https://localhost:5001/register-submissions/12/345/6789` |
 | Get a register submission | GET | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ` |
+| Delete a register submission | DELETE | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ` |
 | Replace a register draft's properties | POST or PATCH | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ/properties` |
 | Get an animal | GET | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ/UK123123123` |
 | Add or replace an animal's data | POST or PATCH | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ/UK123123123` |
@@ -268,6 +270,9 @@ CPH returns 404; a submitted key returns 409. On first use, the repository remov
 legacy `unique_draft_per_cph` index if it exists. The database user needs permission to drop that index.
 
 Saves check the document's `version`, so a change made by another request since the draft was read returns 409.
+Deleting a submission removes its document from the collection, whatever its status. A submission that is unknown or
+belongs to another CPH returns 404. The delete checks `version` too, so it returns 409 if another request changed
+the submission since it was read.
 
 ## Prerequisites
 

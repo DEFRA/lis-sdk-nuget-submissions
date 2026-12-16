@@ -25,6 +25,8 @@ internal sealed class InMemorySubmissionRepository : ISubmissionRepository
 
     public bool RejectNextReplace { get; set; }
 
+    public bool RejectNextDelete { get; set; }
+
     public Task<SubmissionDocument?> FindDraftAsync(string cph, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(All().Where(s => s.Cph == cph && s.Status == SubmissionStatus.Draft)
@@ -80,6 +82,23 @@ internal sealed class InMemorySubmissionRepository : ISubmissionRepository
 
         stored[submission.Id] = submission.ToBson();
         return Task.FromResult(true);
+    }
+
+    public Task<bool> TryDeleteAsync(string id, int expectedVersion, CancellationToken cancellationToken = default)
+    {
+        if (RejectNextDelete)
+        {
+            RejectNextDelete = false;
+            return Task.FromResult(false);
+        }
+
+        if (!stored.TryGetValue(id, out var bytes))
+        {
+            return Task.FromResult(false);
+        }
+
+        var submission = BsonSerializer.Deserialize<SubmissionDocument>(bytes);
+        return Task.FromResult(submission.Version == expectedVersion && stored.TryRemove(id, out _));
     }
 
     public Task<long> DeleteExpiredDraftsAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default)

@@ -22,6 +22,13 @@ internal static class OpenApiMetadata
         public const string Description = "Returns the submission, its properties and animal summaries for the CPH supplied as county, parish and holding route segments. 404 when the submission is unknown or belongs to another CPH.";
     }
 
+    public static class DeleteSubmission
+    {
+        public const string Name = "DeleteSubmission";
+        public const string Summary = "Deletes a submission.";
+        public const string Description = "Permanently deletes the submission and all of its data for the CPH supplied as county, parish and holding route segments. 404 when the submission is unknown or belongs to another CPH, 409 when it was changed by another request.";
+    }
+
     public static class GetAnimal
     {
         public const string Name = "GetSubmissionAnimal";

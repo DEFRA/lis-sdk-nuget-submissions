@@ -292,6 +292,78 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Verifies: A submission should be deleted from the store.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task ASubmissionShouldBeDeleted()
+    {
+        var id = await StartAsync();
+
+        using (var deleted = await Client.DeleteAsync($"{ListUrl}/{id}", TestContext.Current.CancellationToken))
+        {
+            deleted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        host.Repository.Stored.ShouldBeEmpty();
+        using var response = await Client.GetAsync($"{ListUrl}/{id}", TestContext.Current.CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>
+    /// Verifies: A submitted submission should also be deleted.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task ASubmittedSubmissionShouldBeDeleted()
+    {
+        var id = await StartAsync();
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("complete", DateOfBirth))).Dispose();
+        using (var submitted = await PostAsync($"{ListUrl}/{id}"))
+        {
+            submitted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using (var deleted = await Client.DeleteAsync($"{ListUrl}/{id}", TestContext.Current.CancellationToken))
+        {
+            deleted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        host.Repository.Stored.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies: Deleting a submission for another cph should return 404 and keep it.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task DeletingASubmissionForAnotherCphShouldReturn404()
+    {
+        var id = await StartAsync();
+
+        using var response = await Client.DeleteAsync($"/submission/98/765/4321/{id}", TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        host.Repository.Stored.ShouldHaveSingleItem();
+    }
+
+    /// <summary>
+    /// Verifies: Deleting a submission should return 409 when it changed meanwhile.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task DeletingASubmissionShouldReturn409WhenItChangedMeanwhile()
+    {
+        var id = await StartAsync();
+        host.Repository.RejectNextDelete = true;
+
+        using var response = await Client.DeleteAsync($"{ListUrl}/{id}", TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        host.Repository.Stored.ShouldHaveSingleItem();
+    }
+
+    /// <summary>
     /// Verifies: Endpoints should accept the id in lower case.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
