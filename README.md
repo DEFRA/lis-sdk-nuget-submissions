@@ -123,8 +123,8 @@ For the default installation mapped with `app.MapSubmissionEndpoints()`, the equ
 
 Properties are data items that belong to the submission as a whole rather than to any one animal, such as a movement
 date or a reference the host's journey collects once. They use the same `DataItem` key, value and type as animal data,
-and are checked the same way: keys are required and must be unique (case-sensitive), types must be one of those listed
-under [Reading data items](#reading-data-items), and invalid items return 400.
+and are checked the same way: keys are required and must be unique ignoring case (`dob` and `DOB` clash), types must
+be one of those listed under [Reading data items](#reading-data-items), and invalid items return 400.
 
 Save them with a POST or PATCH to `/submission/{cph}/{submissionId}/properties`. Both replace the full set, so omitted
 properties are removed and an empty array removes them all:
@@ -221,8 +221,8 @@ Use the nullable form here too: `GetDataItemValue<int>` returns `0` for a missin
 stored zero.
 
 Keys are compared case-insensitively. A null, empty or white-space key throws `DataItemKeyRequiredException`, and
-more than one item with the key throws `InvalidOperationException`. Saving compares keys case-sensitively, so an animal
-or submission can store both `dob` and `DOB`; reading either of those keys then throws. Use one casing for each key.
+more than one item with the key throws `InvalidOperationException`. Saving rejects keys that differ only by case, so
+items saved through the service never hit this.
 
 ### Cleanup
 

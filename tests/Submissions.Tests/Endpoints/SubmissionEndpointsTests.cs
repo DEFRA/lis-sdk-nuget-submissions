@@ -448,11 +448,11 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Verifies: Saving treats keys that differ only by case as distinct, matching key lookups.
+    /// Verifies: Saving an animal rejects keys that differ only by case, matching key lookups, and stores nothing.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact]
-    public async Task SavingShouldAcceptKeysThatDifferOnlyByCase()
+    public async Task SavingShouldReturn400ForKeysThatDifferOnlyByCase()
     {
         var id = await StartAsync();
 
@@ -460,7 +460,25 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
             $"{ListUrl}/{id}/{Animal}",
             AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATEONLY"},{"key":"DOB","value":"2021-01-01","type":"DATEONLY"}]"""));
 
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        host.Repository.Stored.ShouldHaveSingleItem().Animals.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies: Saving properties rejects keys that differ only by case, and stores nothing.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingPropertiesShouldReturn400ForKeysThatDifferOnlyByCase()
+    {
+        var id = await StartAsync();
+
+        using var response = await PostAsync(
+            $"{ListUrl}/{id}/properties",
+            PropertiesJson("""[{"key":"movementDate","value":"2026-11-02","type":"DATEONLY"},{"key":"MovementDate","value":"2026-11-03","type":"DATEONLY"}]"""));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        host.Repository.Stored.ShouldHaveSingleItem().Properties.ShouldBeEmpty();
     }
 
     /// <summary>

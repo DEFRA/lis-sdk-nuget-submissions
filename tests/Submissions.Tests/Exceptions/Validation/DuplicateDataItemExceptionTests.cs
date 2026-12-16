@@ -25,6 +25,6 @@ public sealed class DuplicateDataItemExceptionTests
 
         exception.ShouldBeAssignableTo<ArgumentException>();
         exception.ParamName.ShouldBe(paramName);
-        exception.Message.ShouldBe(new ArgumentException("Data item 'weight' appears more than once.", paramName).Message);
+        exception.Message.ShouldBe(new ArgumentException("Data item 'weight' appears more than once, ignoring case.", paramName).Message);
     }
 }
