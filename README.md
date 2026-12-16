@@ -73,7 +73,7 @@ and MongoDB documents are internal implementation details.
 Outside HTTP endpoints, resolve the installation's service from a scope using
 `scope.ServiceProvider.GetRequiredKeyedService<ISubmissionService>("register")`. Its options are available through
 `IOptionsMonitor<SubmissionOptions>.Get("register")`. Named routes resolve only their corresponding service, so
-start/resume, list, animal updates, transfer, and retention cleanup stay within that installation.
+start/resume, list, animal updates, deletes, transfer, and retention cleanup stay within that installation.
 
 ### Endpoints
 
@@ -158,8 +158,9 @@ The service throws these, so the host's exception handler must map them to probl
 
 ### Transferring a submission
 
-Implement `ISubmissionTransfer` to send a submitted draft downstream. Throw `ServiceUnavailableException` when the
-downstream service cannot take it: the submission stays a draft and the caller can try again.
+Implement `ISubmissionTransfer` to send a submitted draft downstream. Register it with the default installation, or
+pass it to `AddNamedSubmissions` for each named installation as described above. Throw `ServiceUnavailableException`
+when the downstream service cannot take it: the submission stays a draft and the caller can try again.
 `NotConfiguredSubmissionTransfer` always does this, and stands in until a host's transfer is built.
 
 Transfer implementations receive a `SubmissionTransferRequest` POCO containing the public `SubmissionId`, `Cph`,
@@ -220,7 +221,8 @@ Use the nullable form here too: `GetDataItemValue<int>` returns `0` for a missin
 stored zero.
 
 Keys are compared case-insensitively. A null, empty or white-space key throws `DataItemKeyRequiredException`, and
-more than one item with the key throws `InvalidOperationException`.
+more than one item with the key throws `InvalidOperationException`. Saving compares keys case-sensitively, so an animal
+or submission can store both `dob` and `DOB`; reading either of those keys then throws. Use one casing for each key.
 
 ### Cleanup
 
@@ -247,7 +249,8 @@ services.AddSubmissions(options =>
 The same options can be configured independently for each `AddNamedSubmissions` installation.
 Successful completion of `ISubmissionTransfer.TransferAsync` confirms downstream receipt. The service saves
 `SUBMITTED` status and the current UTC `SubmittedDate`, retaining the record for inspection until cleanup runs
-at or after its submitted retention window. Submitted records remain readable but cannot be edited or resumed.
+at or after its submitted retention window. Submitted records remain readable but cannot be edited or resumed; they
+can still be deleted with `DELETE /submission/{cph}/{submissionId}`.
 A failed or pending transfer does not mark a draft as submitted. Error submissions follow their configured creation-age retention window.
 
 ### Stored documents
@@ -272,7 +275,7 @@ legacy `unique_draft_per_cph` index if it exists. The database user needs permis
 Saves check the document's `version`, so a change made by another request since the draft was read returns 409.
 Deleting a submission removes its document from the collection, whatever its status. A submission that is unknown or
 belongs to another CPH returns 404. The delete checks `version` too, so it returns 409 if another request changed
-the submission since it was read.
+the submission since it was read. In code, call `ISubmissionService.DeleteSubmissionAsync`.
 
 ## Prerequisites
 
