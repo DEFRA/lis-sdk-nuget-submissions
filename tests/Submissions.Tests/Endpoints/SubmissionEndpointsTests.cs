@@ -292,6 +292,100 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Verifies: PATCH should replace an animal's complete status and data, like POST.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task PatchShouldReplaceAnAnimal()
+    {
+        var id = await StartAsync();
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("draft", DateOfBirth))).Dispose();
+
+        using (var content = new StringContent(AnimalJson("complete", MovementDate), Encoding.UTF8, "application/json"))
+        using (var patched = await Client.PatchAsync($"{ListUrl}/{id}/{Animal}", content, TestContext.Current.CancellationToken))
+        {
+            patched.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using var animal = await GetJsonAsync($"{ListUrl}/{id}/{Animal}");
+        animal.RootElement.GetProperty("status").GetString().ShouldBe("complete");
+        var item = animal.RootElement.GetProperty("data").EnumerateArray().ShouldHaveSingleItem();
+        item.GetProperty("key").GetString().ShouldBe("movementDate");
+    }
+
+    /// <summary>
+    /// Verifies: A submission should be deleted from the store.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task ASubmissionShouldBeDeleted()
+    {
+        var id = await StartAsync();
+
+        using (var deleted = await Client.DeleteAsync($"{ListUrl}/{id}", TestContext.Current.CancellationToken))
+        {
+            deleted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        host.Repository.Stored.ShouldBeEmpty();
+        using var response = await Client.GetAsync($"{ListUrl}/{id}", TestContext.Current.CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>
+    /// Verifies: A submitted submission should also be deleted.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task ASubmittedSubmissionShouldBeDeleted()
+    {
+        var id = await StartAsync();
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("complete", DateOfBirth))).Dispose();
+        using (var submitted = await PostAsync($"{ListUrl}/{id}"))
+        {
+            submitted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using (var deleted = await Client.DeleteAsync($"{ListUrl}/{id}", TestContext.Current.CancellationToken))
+        {
+            deleted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        host.Repository.Stored.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies: Deleting a submission for another cph should return 404 and keep it.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task DeletingASubmissionForAnotherCphShouldReturn404()
+    {
+        var id = await StartAsync();
+
+        using var response = await Client.DeleteAsync($"/submission/98/765/4321/{id}", TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        host.Repository.Stored.ShouldHaveSingleItem();
+    }
+
+    /// <summary>
+    /// Verifies: Deleting a submission should return 409 when it changed meanwhile.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task DeletingASubmissionShouldReturn409WhenItChangedMeanwhile()
+    {
+        var id = await StartAsync();
+        host.Repository.RejectNextDelete = true;
+
+        using var response = await Client.DeleteAsync($"{ListUrl}/{id}", TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        host.Repository.Stored.ShouldHaveSingleItem();
+    }
+
+    /// <summary>
     /// Verifies: Endpoints should accept the id in lower case.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
@@ -354,11 +448,11 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Verifies: Saving treats keys that differ only by case as distinct, matching key lookups.
+    /// Verifies: Saving an animal rejects keys that differ only by case, matching key lookups, and stores nothing.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact]
-    public async Task SavingShouldAcceptKeysThatDifferOnlyByCase()
+    public async Task SavingShouldReturn400ForKeysThatDifferOnlyByCase()
     {
         var id = await StartAsync();
 
@@ -366,7 +460,25 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
             $"{ListUrl}/{id}/{Animal}",
             AnimalJson("draft", """[{"key":"dob","value":"2020-01-01","type":"DATEONLY"},{"key":"DOB","value":"2021-01-01","type":"DATEONLY"}]"""));
 
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        host.Repository.Stored.ShouldHaveSingleItem().Animals.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies: Saving properties rejects keys that differ only by case, and stores nothing.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact]
+    public async Task SavingPropertiesShouldReturn400ForKeysThatDifferOnlyByCase()
+    {
+        var id = await StartAsync();
+
+        using var response = await PostAsync(
+            $"{ListUrl}/{id}/properties",
+            PropertiesJson("""[{"key":"movementDate","value":"2026-11-02","type":"DATEONLY"},{"key":"MovementDate","value":"2026-11-03","type":"DATEONLY"}]"""));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        host.Repository.Stored.ShouldHaveSingleItem().Properties.ShouldBeEmpty();
     }
 
     /// <summary>

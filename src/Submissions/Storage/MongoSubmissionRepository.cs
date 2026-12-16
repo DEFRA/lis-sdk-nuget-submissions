@@ -86,6 +86,14 @@ internal sealed partial class MongoSubmissionRepository : ISubmissionRepository
         return result.MatchedCount == 1;
     }
 
+    public async Task<bool> TryDeleteAsync(string id, int expectedVersion, CancellationToken cancellationToken = default)
+    {
+        var result = await collection.DeleteOneAsync(
+            submission => submission.Id == id && submission.Version == expectedVersion,
+            cancellationToken);
+        return result.DeletedCount == 1;
+    }
+
     public async Task<long> DeleteExpiredDraftsAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default)
     {
         var result = await collection.DeleteManyAsync(

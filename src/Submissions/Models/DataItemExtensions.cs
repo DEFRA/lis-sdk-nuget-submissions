@@ -31,8 +31,8 @@ internal static class DataItemExtensions
     extension(DataItem[]? source)
     {
         /// <summary>
-        /// Validates the data items and converts them to their stored form. Keys are compared ordinally, so keys that
-        /// differ only by case are distinct.
+        /// Validates the data items and converts them to their stored form. Keys are compared ignoring case, matching
+        /// how they are read, so keys that differ only by case are duplicates.
         /// </summary>
         /// <param name="paramName">The name of the request property the items came from, used in error details.</param>
         /// <returns>The stored data items, in request order.</returns>
@@ -44,7 +44,7 @@ internal static class DataItemExtensions
             }
 
             var stored = new List<SubmissionDataItemDocument>(source.Length);
-            var keys = new HashSet<string>(StringComparer.Ordinal);
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in source)
             {
                 if (item is null)

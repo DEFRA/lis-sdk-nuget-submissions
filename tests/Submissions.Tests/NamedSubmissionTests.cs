@@ -84,8 +84,8 @@ public sealed class NamedSubmissionTests
         vetcheck.Stored.ShouldHaveSingleItem().HashId.ShouldBe(vetcheckId);
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).ToArray();
         var names = endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName).ToArray();
-        names.Length.ShouldBe(20);
-        names.Distinct().Count().ShouldBe(20);
+        names.Length.ShouldBe(22);
+        names.Distinct().Count().ShouldBe(22);
     }
 
     /// <summary>Uses different default Mongo collections and supports a named database override.</summary>

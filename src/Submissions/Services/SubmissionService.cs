@@ -59,6 +59,21 @@ internal sealed partial class SubmissionService(
         return submission.ToSubmissionResponse();
     }
 
+    public async Task DeleteSubmissionAsync(
+        string cph,
+        string submissionId,
+        CancellationToken cancellationToken = default)
+    {
+        var submission = await GetRequiredAsync(cph, submissionId, cancellationToken);
+
+        if (!await repository.TryDeleteAsync(submission.Id, submission.Version, cancellationToken))
+        {
+            throw new SubmissionChangedException(submission.HashId);
+        }
+
+        LogDeletedSubmission(submission.HashId);
+    }
+
     public async Task<AnimalResponse> GetAnimalAsync(
         string cph,
         string submissionId,

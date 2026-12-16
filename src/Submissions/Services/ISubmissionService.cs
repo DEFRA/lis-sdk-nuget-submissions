@@ -50,6 +50,15 @@ public interface ISubmissionService
     Task<SubmissionResponse> GetSubmissionAsync(string cph, string submissionId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Deletes the submission details.
+    /// </summary>
+    /// <param name="cph">The county/parish/holding number.</param>
+    /// <param name="submissionId">The submission id.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
+    Task DeleteSubmissionAsync(string cph, string submissionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Returns an animal's data, with empty data if nothing has been saved for it yet.
     /// </summary>
     /// <param name="cph">The county/parish/holding number.</param>
