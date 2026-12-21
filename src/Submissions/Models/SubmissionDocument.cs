@@ -23,6 +23,11 @@ internal sealed class SubmissionDocument
     [BsonElement("cph")]
     public required string Cph { get; init; }
 
+    /// <summary>Gets the opaque key of the user the submission belongs to, or null on submissions stored before per-user drafts.</summary>
+    [BsonElement("userKey")]
+    [BsonIgnoreIfNull]
+    public string? UserKey { get; init; }
+
     /// <summary>Gets the UTC date and time the submission was created.</summary>
     [BsonElement("createdDate")]
     public required DateTime CreatedDate { get; init; }

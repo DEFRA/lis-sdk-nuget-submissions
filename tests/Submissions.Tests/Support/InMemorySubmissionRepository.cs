@@ -27,9 +27,9 @@ internal sealed class InMemorySubmissionRepository : ISubmissionRepository
 
     public bool RejectNextDelete { get; set; }
 
-    public Task<SubmissionDocument?> FindDraftAsync(string cph, CancellationToken cancellationToken = default)
+    public Task<SubmissionDocument?> FindDraftAsync(string cph, string userKey, CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(All().Where(s => s.Cph == cph && s.Status == SubmissionStatus.Draft)
+        return Task.FromResult(All().Where(s => s.Cph == cph && s.UserKey == userKey && s.Status == SubmissionStatus.Draft)
             .OrderByDescending(s => s.CreatedDate).FirstOrDefault());
     }
 
@@ -48,6 +48,14 @@ internal sealed class InMemorySubmissionRepository : ISubmissionRepository
             return Task.FromResult(false);
         }
 
+        // Mirrors the unique partial index: one draft per user per CPH, and drafts without a user key never clash.
+        if (submission.UserKey is not null && submission.Status == SubmissionStatus.Draft
+            && All().Exists(s => s.Id != submission.Id && s.Status == SubmissionStatus.Draft
+                && s.Cph == submission.Cph && s.UserKey == submission.UserKey))
+        {
+            return Task.FromResult(false);
+        }
+
         stored[submission.Id] = submission.ToBson();
         return Task.FromResult(true);
     }
@@ -57,10 +65,10 @@ internal sealed class InMemorySubmissionRepository : ISubmissionRepository
         return Task.FromResult(All().FirstOrDefault(s => s.HashId == hashId));
     }
 
-    public Task<IReadOnlyCollection<SubmissionDocument>> ListAsync(string cph, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyCollection<SubmissionDocument>> ListAsync(string cph, string userKey, CancellationToken cancellationToken = default)
     {
         IReadOnlyCollection<SubmissionDocument> submissions = All()
-            .Where(s => s.Cph == cph)
+            .Where(s => s.Cph == cph && s.UserKey == userKey)
             .OrderByDescending(s => s.CreatedDate)
             .ToList();
         return Task.FromResult(submissions);

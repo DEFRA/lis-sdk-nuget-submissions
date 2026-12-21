@@ -31,40 +31,49 @@ internal sealed partial class SubmissionService(
 
     public Task<SubmissionResponse> StartAsync(
         string cph,
+        string userKey,
         CancellationToken cancellationToken = default)
     {
-        return StartAsync(cph, null, cancellationToken);
+        return StartAsync(cph, userKey, null, cancellationToken);
     }
 
     public async Task<SubmissionResponse> StartAsync(
         string cph,
+        string userKey,
         string? key,
         CancellationToken cancellationToken)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
+
         var normalisedCph = Cph.Normalise(cph);
         var draft = key is null
-            ? await repository.FindDraftAsync(normalisedCph, cancellationToken)
-                ?? await CreateDraftAsync(normalisedCph, cancellationToken)
-            : await GetRequiredDraftAsync(normalisedCph, key, cancellationToken);
+            ? await FindOrCreateDraftAsync(normalisedCph, userKey, cancellationToken)
+            : await GetRequiredDraftAsync(normalisedCph, userKey, key, cancellationToken);
 
         return draft.ToSubmissionResponse();
     }
 
     public async Task<SubmissionResponse> GetSubmissionAsync(
         string cph,
+        string userKey,
         string submissionId,
         CancellationToken cancellationToken = default)
     {
-        var submission = await GetRequiredAsync(cph, submissionId, cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
+
+        var submission = await GetRequiredAsync(cph, userKey, submissionId, cancellationToken);
         return submission.ToSubmissionResponse();
     }
 
     public async Task DeleteSubmissionAsync(
         string cph,
+        string userKey,
         string submissionId,
         CancellationToken cancellationToken = default)
     {
-        var submission = await GetRequiredAsync(cph, submissionId, cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
+
+        var submission = await GetRequiredAsync(cph, userKey, submissionId, cancellationToken);
 
         if (!await repository.TryDeleteAsync(submission.Id, submission.Version, cancellationToken))
         {
@@ -76,11 +85,14 @@ internal sealed partial class SubmissionService(
 
     public async Task<AnimalResponse> GetAnimalAsync(
         string cph,
+        string userKey,
         string submissionId,
         string animalId,
         CancellationToken cancellationToken = default)
     {
-        var submission = await GetRequiredAsync(cph, submissionId, cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
+
+        var submission = await GetRequiredAsync(cph, userKey, submissionId, cancellationToken);
         var normalisedAnimalId = animalId.Trim();
 
         var stored = submission
@@ -93,14 +105,16 @@ internal sealed partial class SubmissionService(
 
     public async Task UpsertAnimalAsync(
         string cph,
+        string userKey,
         string submissionId,
         string animalId,
         AnimalRequest request,
         CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
         ArgumentNullException.ThrowIfNull(request);
 
-        var submission = await GetRequiredDraftAsync(cph, submissionId, cancellationToken);
+        var submission = await GetRequiredDraftAsync(cph, userKey, submissionId, cancellationToken);
         var normalisedAnimalId = animalId.Trim();
 
         if (string.IsNullOrWhiteSpace(normalisedAnimalId))
@@ -116,24 +130,29 @@ internal sealed partial class SubmissionService(
 
     public async Task UpsertPropertiesAsync(
         string cph,
+        string userKey,
         string submissionId,
         SubmissionPropertiesRequest request,
         CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
         ArgumentNullException.ThrowIfNull(request);
 
-        var submission = await GetRequiredDraftAsync(cph, submissionId, cancellationToken);
+        var submission = await GetRequiredDraftAsync(cph, userKey, submissionId, cancellationToken);
         submission.Properties = request.Properties.ToSubmissionDataItemDocuments(nameof(request.Properties));
         await SaveAsync(submission, cancellationToken);
     }
 
     public async Task DeleteAnimalAsync(
         string cph,
+        string userKey,
         string submissionId,
         string animalId,
         CancellationToken cancellationToken = default)
     {
-        var submission = await GetRequiredDraftAsync(cph, submissionId, cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
+
+        var submission = await GetRequiredDraftAsync(cph, userKey, submissionId, cancellationToken);
         var normalisedAnimalId = animalId.Trim();
 
         if (submission.Animals.RemoveAll(animal => animal.AnimalId == normalisedAnimalId) == 0)
@@ -148,10 +167,13 @@ internal sealed partial class SubmissionService(
 
     public async Task SubmitAsync(
         string cph,
+        string userKey,
         string submissionId,
         CancellationToken cancellationToken = default)
     {
-        var submission = await GetRequiredDraftAsync(cph, submissionId, cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
+
+        var submission = await GetRequiredDraftAsync(cph, userKey, submissionId, cancellationToken);
 
         if (submission.Animals.Count == 0)
         {
@@ -176,11 +198,14 @@ internal sealed partial class SubmissionService(
         LogSubmittedSubmission(submissionId, submission.Animals.Count);
     }
 
-    public async Task<SubmissionListResponse> ListAsync(string? cph, CancellationToken cancellationToken = default)
+    public async Task<SubmissionListResponse> ListAsync(string? cph, string userKey, CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
+
         var submissions = await repository
             .ListAsync(
                 Cph.Normalise(cph),
+                userKey,
                 cancellationToken);
 
         return new SubmissionListResponse
@@ -193,10 +218,19 @@ internal sealed partial class SubmissionService(
         };
     }
 
-    private async Task<SubmissionDocument> CreateDraftAsync(string cph, CancellationToken cancellationToken)
+    private async Task<SubmissionDocument> FindOrCreateDraftAsync(
+        string cph,
+        string userKey,
+        CancellationToken cancellationToken)
     {
         for (var attempt = 0; attempt < MaxCreateDraftAttempts; attempt++)
         {
+            var existing = await repository.FindDraftAsync(cph, userKey, cancellationToken);
+            if (existing is not null)
+            {
+                return existing;
+            }
+
             var guid = Guid.NewGuid();
             var created = new SubmissionDocument
             {
@@ -205,6 +239,7 @@ internal sealed partial class SubmissionService(
                 Cph = cph,
                 CreatedDate = timeProvider.GetUtcNow().UtcDateTime,
                 Status = SubmissionStatus.Draft,
+                UserKey = userKey,
             };
 
             if (await repository.TryInsertDraftAsync(created, cancellationToken))
@@ -213,7 +248,7 @@ internal sealed partial class SubmissionService(
                 return created;
             }
 
-            // A hash id clash is retried with a new GUID.
+            // A hash id clash is retried with a new GUID; a draft the user's concurrent start created is found next round.
         }
 
         throw new DraftSubmissionCreationException(cph);
@@ -221,6 +256,7 @@ internal sealed partial class SubmissionService(
 
     private async Task<SubmissionDocument> GetRequiredAsync(
         string cph,
+        string userKey,
         string submissionId,
         CancellationToken cancellationToken)
     {
@@ -238,15 +274,22 @@ internal sealed partial class SubmissionService(
             throw new SubmissionNotFoundException(submissionId);
         }
 
+        if (!string.Equals(result.UserKey, userKey, StringComparison.Ordinal))
+        {
+            LogRequestedSubmissionDoesNotBelongToUser(submissionId);
+            throw new SubmissionNotFoundException(submissionId);
+        }
+
         return result;
     }
 
     private async Task<SubmissionDocument> GetRequiredDraftAsync(
         string cph,
+        string userKey,
         string submissionId,
         CancellationToken cancellationToken)
     {
-        var submission = await GetRequiredAsync(cph, submissionId, cancellationToken);
+        var submission = await GetRequiredAsync(cph, userKey, submissionId, cancellationToken);
 
         return submission.Status == SubmissionStatus.Draft
             ? submission

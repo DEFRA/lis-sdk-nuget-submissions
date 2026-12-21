@@ -30,12 +30,14 @@ internal sealed partial class MongoSubmissionRepository : ISubmissionRepository
         this.logger = logger;
     }
 
-    public async Task<SubmissionDocument?> FindDraftAsync(string cph, CancellationToken cancellationToken = default)
+    public async Task<SubmissionDocument?> FindDraftAsync(string cph, string userKey, CancellationToken cancellationToken = default)
     {
         await EnsureIndexesAsync(cancellationToken);
 
         return await collection
-            .Find(submission => submission.Cph == cph && submission.Status == SubmissionStatus.Draft)
+            .Find(submission => submission.Cph == cph
+                && submission.UserKey == userKey
+                && submission.Status == SubmissionStatus.Draft)
             .SortByDescending(submission => submission.CreatedDate)
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -64,12 +66,12 @@ internal sealed partial class MongoSubmissionRepository : ISubmissionRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<SubmissionDocument>> ListAsync(string cph, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyCollection<SubmissionDocument>> ListAsync(string cph, string userKey, CancellationToken cancellationToken = default)
     {
         await EnsureIndexesAsync(cancellationToken);
 
         return await collection
-            .Find(submission => submission.Cph == cph)
+            .Find(submission => submission.Cph == cph && submission.UserKey == userKey)
             .SortByDescending(submission => submission.CreatedDate)
             .ToListAsync(cancellationToken);
     }
@@ -147,6 +149,18 @@ internal sealed partial class MongoSubmissionRepository : ISubmissionRepository
             keys.Ascending(submission => submission.Cph).Descending(submission => submission.CreatedDate),
             new CreateIndexOptions { Name = "cph_createdDate" });
 
+        // One draft per user per CPH. Drafts stored before per-user drafts have no user key and stay outside the index.
+        var filter = Builders<SubmissionDocument>.Filter;
+        var draftPerUser = new CreateIndexModel<SubmissionDocument>(
+            keys.Ascending(submission => submission.Cph).Ascending(submission => submission.UserKey),
+            new CreateIndexOptions<SubmissionDocument>
+            {
+                Name = "unique_draft_per_cph_userKey",
+                Unique = true,
+                PartialFilterExpression = filter.Eq(submission => submission.Status, SubmissionStatus.Draft)
+                    & filter.Exists(submission => submission.UserKey),
+            });
+
         try
         {
             // Remove the old constraint from collections created by earlier versions.
@@ -159,7 +173,7 @@ internal sealed partial class MongoSubmissionRepository : ISubmissionRepository
                 // A new collection or an already removed index needs no migration.
             }
 
-            await collection.Indexes.CreateManyAsync([uniqueHashId, listByCph], cancellationToken);
+            await collection.Indexes.CreateManyAsync([uniqueHashId, listByCph, draftPerUser], cancellationToken);
             Volatile.Write(ref indexState, IndexesCreated);
         }
         catch (Exception ex)

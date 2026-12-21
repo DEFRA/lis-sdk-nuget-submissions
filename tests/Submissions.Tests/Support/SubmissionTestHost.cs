@@ -22,6 +22,8 @@ using MongoDB.Driver;
 /// </summary>
 internal sealed class SubmissionTestHost : IAsyncDisposable
 {
+    public const string DefaultUserKey = "user-a";
+
     private readonly WebApplication app;
 
     private SubmissionTestHost(WebApplication app, InMemorySubmissionRepository repository, RecordingSubmissionTransfer transfer)
@@ -30,6 +32,7 @@ internal sealed class SubmissionTestHost : IAsyncDisposable
         Repository = repository;
         Transfer = transfer;
         Client = app.GetTestClient();
+        Client.DefaultRequestHeaders.Add(StubSubmissionUserKeyProvider.HeaderName, DefaultUserKey);
     }
 
     public InMemorySubmissionRepository Repository { get; }
@@ -38,7 +41,7 @@ internal sealed class SubmissionTestHost : IAsyncDisposable
 
     public HttpClient Client { get; }
 
-    public static async Task<SubmissionTestHost> StartAsync(string? routePrefix = null)
+    public static async Task<SubmissionTestHost> StartAsync(string? routePrefix = null, bool registerUserKeyProvider = true, bool useHubToken = false)
     {
         var repository = new InMemorySubmissionRepository();
         var transfer = new RecordingSubmissionTransfer();
@@ -51,6 +54,15 @@ internal sealed class SubmissionTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IMongoDatabase>(_ => throw new InvalidOperationException("Mongo is not used by these tests."));
         builder.Services.AddSingleton<ISubmissionRepository>(repository);
         builder.Services.AddSingleton<ISubmissionTransfer>(transfer);
+        if (useHubToken)
+        {
+            builder.Services.AddHubTokenSubmissionUserKey();
+        }
+        else if (registerUserKeyProvider)
+        {
+            builder.Services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
+        }
+
         builder.Services.AddSubmissions();
 
         var app = builder.Build();

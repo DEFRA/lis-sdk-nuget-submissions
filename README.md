@@ -31,6 +31,7 @@ services.AddSingleton(provider => provider.GetRequiredService<IMongoDbClientFact
 
 services.AddSubmissions();                                                      // repository, service, options
 services.AddSingleton<ISubmissionTransfer, NotConfiguredSubmissionTransfer>();  // or the host's own transfer
+builder.Services.AddSingleton<ISubmissionUserKeyProvider, MyUserKeyProvider>();
 
 // The host adds its own authorization to the group returned.
 app.MapSubmissionEndpoints().RequireAuthorization(policy);
@@ -38,6 +39,29 @@ app.MapSubmissionEndpoints().RequireAuthorization(policy);
 
 `AddSubmissions(options => options.CollectionName = "...")` changes the collection, `submissions` by default.
 `MapSubmissionEndpoints("prefix")` changes the route prefix, `submission` by default.
+
+The host registers one `ISubmissionUserKeyProvider`, which serves the default and every named installation; start-up
+fails without one. It returns an opaque, non-empty key for the user making the request. The host must refuse a request
+it cannot identify a user for (401) before the endpoint runs, for example in an endpoint filter on the group that
+`MapSubmissionEndpoints` returns; a provider that returns an empty key causes a 500. The package never logs the key.
+
+The package ships a ready-made provider. `services.AddHubTokenSubmissionUserKey()` registers
+`HubTokenSubmissionUserKeyProvider` (with `TryAddSingleton`, so a provider the host registered first wins; it is not
+registered by `AddSubmissions` or `AddNamedSubmissions`). It reads the hub token the spoke forwards in the
+`x-lis-jwt-assertion` header. The token is only decoded, not verified: the signature, expiry, issuer and audience are
+not checked, because the spoke has already done so. The key is the base64url SHA-256 of `<iss>:<sub>`, so
+no claim is stored or logged. A host can instead register its own `ISubmissionUserKeyProvider`.
+
+The provider throws `InvalidOperationException` when the request has no readable token, so refuse those requests first:
+
+```csharp
+services.AddHubTokenSubmissionUserKey();
+
+app.MapSubmissionEndpoints().AddEndpointFilter(async (context, next) =>
+    HubTokenUserKey.TryRead(context.HttpContext, out _)
+        ? await next(context)
+        : Results.Unauthorized());
+```
 
 ### Multiple installations in one host
 
@@ -81,8 +105,8 @@ All take the CPH as `{county}/{parish}/{holding}` route segments.
 
 | Method | Route | Does |
 |---|---|---|
-| GET | `/submission/{cph}` | Lists the CPH's submissions, newest first |
-| GET | `/submission/{cph}/start` | Resumes the latest draft, creating one if none exists; `?key={submissionId}` resumes that draft |
+| GET | `/submission/{cph}` | Lists the user's submissions on the CPH, newest first |
+| GET | `/submission/{cph}/start` | Resumes the user's draft on the CPH, creating one if they have none; `?key={submissionId}` resumes that draft |
 | GET | `/submission/{cph}/{submissionId}` | Returns a submission, its properties and its animals |
 | DELETE | `/submission/{cph}/{submissionId}` | Permanently deletes a submission in any status, with its properties and animals |
 | POST, PATCH | `/submission/{cph}/{submissionId}/properties` | Replaces the draft's properties |
@@ -90,6 +114,9 @@ All take the CPH as `{county}/{parish}/{holding}` route segments.
 | POST, PATCH | `/submission/{cph}/{submissionId}/{animalId}` | Replaces an animal's status and data, adding it if new |
 | DELETE | `/submission/{cph}/{submissionId}/{animalId}` | Removes an animal from a draft |
 | POST | `/submission/{cph}/{submissionId}` | Transfers the draft and saves submitted status and timestamp |
+
+Every route with a submission id, and start with a key, returns 404 when the submission belongs to another user,
+whatever its status.
 
 ### Example URLs
 
@@ -113,7 +140,7 @@ With the named installations above hosted at `https://localhost:5001`, CPH `12/3
 | List vetcheck submissions | GET | `https://localhost:5001/vetcheck-submissions/12/345/6789` |
 
 Use the submission id returned by that installation's start response in subsequent requests. A register submission
-id cannot be used to resume or access a vetcheck submission. Omitting `key` resumes the latest draft for that CPH,
+id cannot be used to resume or access a vetcheck submission. Omitting `key` resumes the user's draft for that CPH,
 creating one only when none exists. Successful transfer confirms receipt and retains the local submission with `SUBMITTED` status and `SubmittedDate`.
 
 For the default installation mapped with `app.MapSubmissionEndpoints()`, the equivalent start URL is
@@ -155,6 +182,8 @@ The service throws these, so the host's exception handler must map them to probl
 | `Defra.Livestock.Sdk.Submissions.Exceptions.SubmissionConflictException` | 409 |
 | `ArgumentException` (including `SubmissionEmptyException` and the validation exceptions), `BadHttpRequestException` | 400 |
 | `Defra.Livestock.Sdk.Core.Exceptions.ServiceUnavailableException` | 503 |
+
+An empty user key is a host fault: `InvalidOperationException` from the endpoints (500).
 
 ### Transferring a submission
 
@@ -265,17 +294,26 @@ conventions the host registers. The repository creates these indexes on first us
 |---|---|
 | `unique_hashId` | Ids are unique; a clash is retried with a new GUID |
 | `cph_createdDate` | Lists a CPH's submissions, newest first |
+| `unique_draft_per_cph_userKey` | One draft per user per CPH: unique on cph and userKey for drafts that have a user key |
 
-A CPH may have multiple drafts. A start without a key resumes its latest draft by creation date, creating one
-only when no draft exists. Supplying
+A user has at most one draft per CPH. Documents carry the user's key in `userKey`. A start without a key resumes the
+user's draft, creating one only when they have none. Drafts and submitted submissions stored by earlier versions have
+no `userKey`: they are never resumed or listed, cannot be reached by id (404), and are removed by the cleanup. Supplying
 `?key={submissionId}` resumes that draft and preserves its properties, animals and data. An unknown key or a draft from another
-CPH returns 404; a submitted key returns 409. On first use, the repository removes the
+CPH or another user returns 404; a submitted key returns 409. On first use, the repository removes the
 legacy `unique_draft_per_cph` index if it exists. The database user needs permission to drop that index.
 
 Saves check the document's `version`, so a change made by another request since the draft was read returns 409.
 Deleting a submission removes its document from the collection, whatever its status. A submission that is unknown or
-belongs to another CPH returns 404. The delete checks `version` too, so it returns 409 if another request changed
+belongs to another CPH or another user returns 404. The delete checks `version` too, so it returns 409 if another request changed
 the submission since it was read. In code, call `ISubmissionService.DeleteSubmissionAsync`.
+
+### Upgrading from 0.5
+
+- Register an `ISubmissionUserKeyProvider`; start-up fails without one.
+- Every `ISubmissionService` method takes the user key after the CPH.
+- Start and list return only the caller's submissions.
+- Submissions stored before the upgrade have no user key and are unreachable; the cleanup removes them.
 
 ## Prerequisites
 
