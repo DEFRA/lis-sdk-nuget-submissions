@@ -49,7 +49,7 @@ The package ships a ready-made provider. `services.AddHubTokenSubmissionUserKey(
 `HubTokenSubmissionUserKeyProvider` (with `TryAddSingleton`, so a provider the host registered first wins; it is not
 registered by `AddSubmissions` or `AddNamedSubmissions`). It reads the hub token the spoke forwards in the
 `x-lis-jwt-assertion` header. The token is only decoded, not verified: the signature, expiry, issuer and audience are
-not checked, because the spoke has already done so. The key is the base64url SHA-256 of the `iss` and `sub` claims, so
+not checked, because the spoke has already done so. The key is the base64url SHA-256 of `<iss>:<sub>`, so
 no claim is stored or logged. A host can instead register its own `ISubmissionUserKeyProvider`.
 
 The provider throws `InvalidOperationException` when the request has no readable token, so refuse those requests first:

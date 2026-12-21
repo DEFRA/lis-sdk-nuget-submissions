@@ -31,12 +31,10 @@ public sealed class HubTokenUserKeyTests
         data.Add(Row(HubTokens.FromPayload("""{"iss":1,"sub":"s"}""")));
         data.Add(Row(HubTokens.FromPayload("""{"iss":"i","sub":""}""")));
         data.Add(Row(HubTokens.FromPayload("""{"iss":"i","sub":"   "}""")));
-        data.Add(Row(HubTokens.FromPayload("""{"iss":"i\u0000x","sub":"s"}""")));
-        data.Add(Row(HubTokens.FromPayload("""{"iss":"i","sub":"s\u0000x"}""")));
         return data;
     }
 
-    /// <summary>A valid token gives the hash of issuer, a zero byte and subject.</summary>
+    /// <summary>A valid token gives the hash of issuer, a colon and subject.</summary>
     [Fact]
     public void TryReadShouldReturnTheExpectedKeyForAValidToken()
     {
@@ -113,7 +111,7 @@ public sealed class HubTokenUserKeyTests
 
     private static string Expected(string issuer, string subject)
     {
-        var bytes = Encoding.UTF8.GetBytes(issuer).Append((byte)0).Concat(Encoding.UTF8.GetBytes(subject)).ToArray();
+        var bytes = Encoding.UTF8.GetBytes(issuer).Append((byte)':').Concat(Encoding.UTF8.GetBytes(subject)).ToArray();
         return Base64Url.EncodeToString(SHA256.HashData(bytes));
     }
 }

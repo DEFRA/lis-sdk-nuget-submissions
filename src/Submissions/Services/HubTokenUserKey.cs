@@ -29,7 +29,7 @@ public static class HubTokenUserKey
     /// Reads the user key from the hub token on the request.
     /// </summary>
     /// <param name="context">The request.</param>
-    /// <param name="userKey">The base64url SHA-256 of the issuer and subject, when the token is readable.</param>
+    /// <param name="userKey">The base64url SHA-256 of <c>iss:sub</c>, when the token is readable.</param>
     /// <returns>True when the request carries a readable token with a non-empty <c>iss</c> and <c>sub</c>; otherwise false.</returns>
     public static bool TryRead(HttpContext context, [NotNullWhen(true)] out string? userKey)
     {
@@ -90,14 +90,12 @@ public static class HubTokenUserKey
         }
 
         value = element.GetString();
-
-        // A NUL inside a claim would let two different pairs hash alike, as NUL separates them in the key.
-        return !string.IsNullOrWhiteSpace(value) && !value.Contains('\0', StringComparison.Ordinal);
+        return !string.IsNullOrWhiteSpace(value);
     }
 
     private static string Derive(string issuer, string subject)
     {
-        var bytes = Encoding.UTF8.GetBytes(issuer + "\0" + subject);
+        var bytes = Encoding.UTF8.GetBytes(issuer + ":" + subject);
         return Base64Url.EncodeToString(SHA256.HashData(bytes));
     }
 }
