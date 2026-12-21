@@ -28,4 +28,7 @@ internal sealed partial class SubmissionService
 
     [LoggerMessage(LogLevel.Warning, "The requested submission does not belong to the CPH. SubmissionId: {SubmissionId}, Cph: {Cph}")]
     partial void LogRequestedSubmissionDoesNotBelongToCph(string submissionId, string cph);
+
+    [LoggerMessage(LogLevel.Warning, "The requested submission does not belong to the user. SubmissionId: {SubmissionId}")]
+    partial void LogRequestedSubmissionDoesNotBelongToUser(string submissionId);
 }

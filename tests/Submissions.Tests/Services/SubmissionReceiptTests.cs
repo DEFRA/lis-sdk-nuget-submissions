@@ -29,7 +29,7 @@ public sealed class SubmissionReceiptTests
         transfer.TransferAsync(Arg.Any<SubmissionTransferRequest>(), token).Returns(receipt.Task);
         var service = new SubmissionService(repository, transfer, TimeProvider.System, NullLogger<SubmissionService>.Instance);
 
-        var pending = service.SubmitAsync(submission.Cph, submission.HashId, token);
+        var pending = service.SubmitAsync(submission.Cph, submission.UserKey!, submission.HashId, token);
 
         pending.IsCompleted.ShouldBeFalse();
         await repository.DidNotReceive().TryReplaceDraftAsync(Arg.Any<SubmissionDocument>(), Arg.Any<int>(), token);
@@ -58,7 +58,7 @@ public sealed class SubmissionReceiptTests
         repository.TryReplaceDraftAsync(submission, 0, token).Returns(false);
         var service = new SubmissionService(repository, transfer, TimeProvider.System, NullLogger<SubmissionService>.Instance);
 
-        await Should.ThrowAsync<SubmissionChangedException>(() => service.SubmitAsync(submission.Cph, submission.HashId, token));
+        await Should.ThrowAsync<SubmissionChangedException>(() => service.SubmitAsync(submission.Cph, submission.UserKey!, submission.HashId, token));
 
         await repository.DidNotReceive().DeleteSubmittedAsync(Arg.Any<string>(), Arg.Any<int>(), token);
     }
@@ -70,6 +70,7 @@ public sealed class SubmissionReceiptTests
         Cph = "12/345/6789",
         CreatedDate = DateTime.UtcNow,
         Status = SubmissionStatus.Draft,
+        UserKey = "user-a",
         Animals = [new SubmissionAnimalDocument { AnimalId = "UK123", Status = ItemStatus.Complete }],
     };
 }

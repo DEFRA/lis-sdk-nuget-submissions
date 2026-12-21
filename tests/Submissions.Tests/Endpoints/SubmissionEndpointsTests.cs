@@ -22,6 +22,8 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     private const string StartUrl = "/submission/12/345/6789/start";
     private const string ListUrl = "/submission/12/345/6789";
     private const string Animal = "UK123123123";
+    private const string UserA = SubmissionTestHost.DefaultUserKey;
+    private const string UserB = "user-b";
     private const string DateOfBirth = """[{"key":"dob","value":"2026-11-01","type":"DATEONLY"}]""";
     private const string MovementDate = """[{"key":"movementDate","value":"2026-11-02","type":"dateonly"}]""";
 
@@ -70,27 +72,6 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
         stored.HashId.ShouldBe(Guid.Parse(stored.Id).CreateDisplayHash());
     }
 
-    /// <summary>Without a key, start resumes the latest draft and leaves other drafts intact.</summary>
-    /// <returns>The asynchronous test.</returns>
-    [Fact]
-    public async Task StartWithoutKeyShouldResumeLatestDraft()
-    {
-        var first = await StartAsync();
-        var latest = new SubmissionDocument
-        {
-            Id = Guid.NewGuid().ToString(),
-            HashId = "ABC-DEF-GHJ",
-            Cph = Cph,
-            CreatedDate = DateTime.UtcNow.AddMinutes(1),
-            Status = SubmissionStatus.Draft,
-        };
-        await host.Repository.TryInsertDraftAsync(latest, TestContext.Current.CancellationToken);
-
-        (await StartAsync()).ShouldBe(latest.HashId);
-        host.Repository.Stored.Count.ShouldBe(2);
-        host.Repository.Stored.ShouldContain(submission => submission.HashId == first);
-    }
-
     /// <summary>A subsequent start reuses the draft created by the first call.</summary>
     /// <returns>The asynchronous test.</returns>
     [Fact]
@@ -120,6 +101,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
                 Cph = cph,
                 CreatedDate = DateTime.UtcNow.AddMinutes(1),
                 Status = status,
+                UserKey = UserA,
             },
             TestContext.Current.CancellationToken);
 
@@ -140,6 +122,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
                 Cph = Cph,
                 CreatedDate = DateTime.UtcNow,
                 Status = SubmissionStatus.Submitted,
+                UserKey = UserA,
             },
             TestContext.Current.CancellationToken);
 
@@ -167,6 +150,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
                 Cph = Cph,
                 CreatedDate = DateTime.UtcNow.AddMinutes(1),
                 Status = SubmissionStatus.Draft,
+                UserKey = UserB,
             },
             TestContext.Current.CancellationToken);
 
@@ -736,6 +720,176 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
         host.Repository.Stored.ShouldHaveSingleItem().Cph.ShouldBe(Cph);
     }
 
+    /// <summary>A new draft is stored with the key of the user who started it.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task StartShouldStoreTheUsersKeyOnANewDraft()
+    {
+        var id = await StartAsync();
+
+        var stored = host.Repository.Stored.ShouldHaveSingleItem();
+        stored.HashId.ShouldBe(id);
+        stored.UserKey.ShouldBe(UserA);
+    }
+
+    /// <summary>Two users on the same holding each get, and keep resuming, their own draft.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task StartShouldGiveEachUserTheirOwnDraftOnTheSameCph()
+    {
+        var first = await StartAsync();
+        var second = await StartAsync(UserB);
+
+        second.ShouldNotBe(first);
+        (await StartAsync()).ShouldBe(first);
+        (await StartAsync(UserB)).ShouldBe(second);
+        host.Repository.Stored.Count.ShouldBe(2);
+        host.Repository.Stored.ShouldContain(submission => submission.HashId == second && submission.UserKey == UserB);
+    }
+
+    /// <summary>A draft stored before per-user drafts belongs to no one and is never resumed.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task StartShouldCreateANewDraftWhenOnlyAKeylessDraftExists()
+    {
+        await host.Repository.TryInsertDraftAsync(CreateDraft("ABC-DEF-GHJ", userKey: null), TestContext.Current.CancellationToken);
+
+        var id = await StartAsync();
+
+        id.ShouldNotBe("ABC-DEF-GHJ");
+        host.Repository.Stored.Count.ShouldBe(2);
+        host.Repository.Stored.ShouldContain(submission => submission.HashId == id && submission.UserKey == UserA);
+    }
+
+    /// <summary>A key cannot resume another user's draft on the same holding.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task StartWithAKeyShouldReturn404ForAnotherUsersDraft()
+    {
+        var id = await StartAsync();
+
+        using var response = await SendAsync(HttpMethod.Get, $"{StartUrl}?key={id}", UserB);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        host.Repository.Stored.ShouldHaveSingleItem().UserKey.ShouldBe(UserA);
+    }
+
+    /// <summary>When the same user's concurrent start stores a draft first, start resumes it rather than failing.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task StartShouldResumeTheDraftAConcurrentRequestCreatedForTheSameUser()
+    {
+        host.Repository.DraftCreatedByAnotherRequest = CreateDraft("ABC-DEF-GHJ", UserA);
+
+        (await StartAsync()).ShouldBe("ABC-DEF-GHJ");
+
+        host.Repository.Stored.ShouldHaveSingleItem().HashId.ShouldBe("ABC-DEF-GHJ");
+    }
+
+    /// <summary>The list holds only the requesting user's submissions on the holding.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task ListShouldReturnOnlyTheUsersSubmissions()
+    {
+        var id = await StartAsync();
+        await StartAsync(UserB);
+        await host.Repository.TryInsertDraftAsync(CreateDraft("ABC-DEF-GHJ", userKey: null), TestContext.Current.CancellationToken);
+
+        using var body = await GetJsonAsync(ListUrl);
+
+        body.RootElement.GetProperty("submissions").EnumerateArray().ShouldHaveSingleItem()
+            .GetProperty("submission-id").GetString().ShouldBe(id);
+    }
+
+    /// <summary>Every call by id answers 404 to another user and leaves the owner's draft unchanged.</summary>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="path">The path after the submission id.</param>
+    /// <param name="body">The request body, if any.</param>
+    /// <returns>The asynchronous test.</returns>
+    [Theory]
+    [InlineData("GET", "", null)]
+    [InlineData("DELETE", "", null)]
+    [InlineData("POST", "", null)]
+    [InlineData("GET", "/" + Animal, null)]
+    [InlineData("POST", "/" + Animal, """{"status":"complete","data":[]}""")]
+    [InlineData("PATCH", "/" + Animal, """{"status":"complete","data":[]}""")]
+    [InlineData("DELETE", "/" + Animal, null)]
+    [InlineData("POST", "/properties", """{"properties":[{"key":"movementDate","value":"2026-11-02","type":"dateonly"}]}""")]
+    [InlineData("PATCH", "/properties", """{"properties":[{"key":"movementDate","value":"2026-11-02","type":"dateonly"}]}""")]
+    public async Task CallsByIdShouldReturn404ForAnotherUsersSubmission(string method, string path, string? body)
+    {
+        var id = await StartAsync();
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("complete", DateOfBirth))).Dispose();
+
+        using var response = await SendAsync(new HttpMethod(method), $"{ListUrl}/{id}{path}", UserB, body);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var stored = host.Repository.Stored.ShouldHaveSingleItem();
+        stored.Status.ShouldBe(SubmissionStatus.Draft);
+        stored.Version.ShouldBe(1);
+        stored.Animals.ShouldHaveSingleItem().Status.ShouldBe(ItemStatus.Complete);
+        stored.Properties.ShouldBeEmpty();
+        host.Transfer.TransferredIds.ShouldBeEmpty();
+    }
+
+    /// <summary>A sent submission stays the sender's: another user can neither read nor delete it.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task ASubmittedSubmissionShouldReturn404ToAnotherUser()
+    {
+        var id = await StartAsync();
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("complete", DateOfBirth))).Dispose();
+        (await PostAsync($"{ListUrl}/{id}")).Dispose();
+
+        using var read = await SendAsync(HttpMethod.Get, $"{ListUrl}/{id}", UserB);
+        using var deleted = await SendAsync(HttpMethod.Delete, $"{ListUrl}/{id}", UserB);
+
+        read.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        host.Repository.Stored.ShouldHaveSingleItem().Status.ShouldBe(SubmissionStatus.Submitted);
+        using var own = await GetJsonAsync($"{ListUrl}/{id}");
+        own.RootElement.GetProperty("submission-id").GetString().ShouldBe(id);
+    }
+
+    /// <summary>A submission stored before per-user drafts cannot be reached by id.</summary>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="path">The path after the holding.</param>
+    /// <returns>The asynchronous test.</returns>
+    [Theory]
+    [InlineData("GET", "/ABC-DEF-GHJ")]
+    [InlineData("DELETE", "/ABC-DEF-GHJ")]
+    [InlineData("POST", "/ABC-DEF-GHJ")]
+    [InlineData("GET", "/start?key=ABC-DEF-GHJ")]
+    public async Task CallsByIdShouldReturn404ForASubmissionStoredWithoutAUserKey(string method, string path)
+    {
+        var keyless = CreateDraft("ABC-DEF-GHJ", userKey: null);
+        keyless.Animals.Add(new SubmissionAnimalDocument { AnimalId = Animal, Status = ItemStatus.Complete });
+        await host.Repository.TryInsertDraftAsync(keyless, TestContext.Current.CancellationToken);
+
+        using var response = await SendAsync(new HttpMethod(method), ListUrl + path, UserA);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        host.Repository.Stored.ShouldHaveSingleItem().Status.ShouldBe(SubmissionStatus.Draft);
+        host.Transfer.TransferredIds.ShouldBeEmpty();
+    }
+
+    /// <summary>A provider that returns no key is a host fault, not a bad request.</summary>
+    /// <param name="url">The endpoint called.</param>
+    /// <param name="userKey">The key the provider returns.</param>
+    /// <returns>The asynchronous test.</returns>
+    [Theory]
+    [InlineData(StartUrl, null)]
+    [InlineData(StartUrl, "   ")]
+    [InlineData(ListUrl, null)]
+    [InlineData(ListUrl + "/ABC-DEF-GHJ", null)]
+    public async Task EndpointsShouldReturn500WhenTheProviderReturnsNoUserKey(string url, string? userKey)
+    {
+        using var response = await SendAsync(HttpMethod.Get, url, userKey);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        host.Repository.Stored.ShouldBeEmpty();
+    }
+
     /// <summary>
     /// Verifies: Endpoints should use the route prefix given.
     /// </summary>
@@ -754,10 +908,43 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
 
     private static string PropertiesJson(string properties) => $$"""{"properties":{{properties}}}""";
 
+    private static SubmissionDocument CreateDraft(string hashId, string? userKey) => new()
+    {
+        Id = Guid.NewGuid().ToString(),
+        HashId = hashId,
+        Cph = Cph,
+        CreatedDate = DateTime.UtcNow,
+        Status = SubmissionStatus.Draft,
+        UserKey = userKey,
+    };
+
     private async Task<string> StartAsync()
     {
         using var body = await GetJsonAsync(StartUrl);
         return body.RootElement.GetProperty("submission-id").GetString()!;
+    }
+
+    private async Task<string> StartAsync(string userKey)
+    {
+        using var response = await SendAsync(HttpMethod.Get, StartUrl, userKey);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        return body.RootElement.GetProperty("submission-id").GetString()!;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, string? userKey, string? json = null)
+    {
+        using var request = new HttpRequestMessage(method, url);
+
+        // Set on the request, the header replaces the client's default user, and an empty one stands for no user.
+        request.Headers.TryAddWithoutValidation(StubSubmissionUserKeyProvider.HeaderName, userKey ?? string.Empty);
+
+        if (json is not null)
+        {
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        }
+
+        return await Client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private async Task<JsonDocument> GetJsonAsync(string url)

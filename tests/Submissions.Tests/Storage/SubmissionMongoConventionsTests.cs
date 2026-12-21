@@ -48,6 +48,35 @@ public sealed class SubmissionMongoConventionsTests
         animal["data"][0].AsBsonDocument.Names.ShouldBe(["key", "value", "type"]);
     }
 
+    /// <summary>Stores the user key as userKey, and leaves it out of submissions that have none.</summary>
+    [Fact]
+    public void ShouldStoreTheUserKeyAsUserKeyAndOmitItWhenNull()
+    {
+        var withKey = new SubmissionDocument
+        {
+            Id = "guid",
+            HashId = "PRS-PJY-WV8",
+            Cph = "12/345/6789",
+            UserKey = "user-key",
+            CreatedDate = new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc),
+            Status = SubmissionStatus.Draft,
+        };
+        var withoutKey = new SubmissionDocument
+        {
+            Id = "guid",
+            HashId = "PRS-PJY-WV8",
+            Cph = "12/345/6789",
+            CreatedDate = new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc),
+            Status = SubmissionStatus.Draft,
+        };
+
+        var bson = withKey.ToBsonDocument();
+
+        bson["userKey"].AsString.ShouldBe("user-key");
+        BsonSerializer.Deserialize<SubmissionDocument>(bson).UserKey.ShouldBe("user-key");
+        withoutKey.ToBsonDocument().Contains("userKey").ShouldBeFalse();
+    }
+
     /// <summary>Reads the established camel-case schema without requiring convention registration first.</summary>
     [Fact]
     public void ShouldReadExistingCamelCaseDocumentsWithoutRegistration()

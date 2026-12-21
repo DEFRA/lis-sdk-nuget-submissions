@@ -67,17 +67,17 @@ public sealed class MongoSubmissionRepositoryTests
             NullLogger<MongoSubmissionRepository>.Instance);
     }
 
-    /// <summary>Finds only the requested holding's draft and returns the Mongo result.</summary>
+    /// <summary>Finds only the requesting user's draft on the holding and returns the Mongo result.</summary>
     /// <returns>The asynchronous test.</returns>
     [Fact]
-    public async Task ShouldFindDraftByCphAndStatus()
+    public async Task ShouldFindDraftByCphUserKeyAndStatus()
     {
         var draft = CreateSubmission();
         results = [draft];
 
-        (await repository.FindDraftAsync(draft.Cph, token)).ShouldBeSameAs(draft);
+        (await repository.FindDraftAsync(draft.Cph, "user-key", token)).ShouldBeSameAs(draft);
 
-        query.ShouldBe(BsonDocument.Parse("{ cph: '12/345/6789', status: 'DRAFT' }"));
+        query.ShouldBe(BsonDocument.Parse("{ cph: '12/345/6789', userKey: 'user-key', status: 'DRAFT' }"));
         sort.ShouldBe(new BsonDocument("createdDate", -1));
         await collection.Received(1).FindAsync(
             Arg.Any<FilterDefinition<SubmissionDocument>>(),
@@ -85,12 +85,12 @@ public sealed class MongoSubmissionRepositoryTests
             token);
     }
 
-    /// <summary>Returns null for an absent draft.</summary>
+    /// <summary>Returns null when the user has no draft on the holding.</summary>
     /// <returns>The asynchronous test.</returns>
     [Fact]
-    public async Task ShouldReturnNullWhenDraftDoesNotExist()
+    public async Task ShouldReturnNullWhenTheUserHasNoDraft()
     {
-        (await repository.FindDraftAsync("12/345/6789", token)).ShouldBeNull();
+        (await repository.FindDraftAsync("12/345/6789", "user-key", token)).ShouldBeNull();
     }
 
     /// <summary>Looks up the public hash rather than the Mongo id.</summary>
@@ -114,16 +114,16 @@ public sealed class MongoSubmissionRepositoryTests
         (await repository.GetByHashIdAsync("missing", token)).ShouldBeNull();
     }
 
-    /// <summary>Filters by holding and asks Mongo to sort newest first.</summary>
+    /// <summary>Filters by holding and user and asks Mongo to sort newest first.</summary>
     /// <returns>The asynchronous test.</returns>
     [Fact]
-    public async Task ShouldListByCphWithDescendingCreatedDate()
+    public async Task ShouldListByCphAndUserKeyWithDescendingCreatedDate()
     {
         results = [CreateSubmission(), CreateSubmission()];
 
-        (await repository.ListAsync("12/345/6789", token)).ShouldBe(results);
+        (await repository.ListAsync("12/345/6789", "user-key", token)).ShouldBe(results);
 
-        query.ShouldBe(new BsonDocument("cph", "12/345/6789"));
+        query.ShouldBe(new BsonDocument { { "cph", "12/345/6789" }, { "userKey", "user-key" } });
         sort.ShouldBe(new BsonDocument("createdDate", -1));
     }
 
@@ -132,7 +132,7 @@ public sealed class MongoSubmissionRepositoryTests
     [Fact]
     public async Task ShouldReturnEmptyList()
     {
-        (await repository.ListAsync("12/345/6789", token)).ShouldBeEmpty();
+        (await repository.ListAsync("12/345/6789", "user-key", token)).ShouldBeEmpty();
     }
 
     /// <summary>Inserts the original document and forwards cancellation.</summary>
@@ -190,15 +190,15 @@ public sealed class MongoSubmissionRepositoryTests
     [Fact]
     public async Task ShouldCreateIndexesOnlyOnce()
     {
-        await repository.FindDraftAsync("12/345/6789", token);
+        await repository.FindDraftAsync("12/345/6789", "user-key", token);
         await repository.GetByHashIdAsync("hash", token);
-        await repository.ListAsync("12/345/6789", token);
+        await repository.ListAsync("12/345/6789", "user-key", token);
         await repository.TryInsertDraftAsync(CreateSubmission(), token);
 
         var call = indexes.ReceivedCalls().Single(received => received.GetMethodInfo().Name == nameof(indexes.CreateManyAsync));
         call.GetArguments()[1].ShouldBe(token);
         var models = ((IEnumerable<CreateIndexModel<SubmissionDocument>>)call.GetArguments()[0]!).ToArray();
-        models.Length.ShouldBe(2);
+        models.Length.ShouldBe(3);
         models[0].Options.Name.ShouldBe("unique_hashId");
         models[0].Options.Unique.ShouldBe(true);
         models[0].Keys.Render(renderArgs).ShouldBe(new BsonDocument("hashId", 1));
@@ -206,6 +206,22 @@ public sealed class MongoSubmissionRepositoryTests
         models[1].Options.Unique.ShouldNotBe(true);
         models[1].Keys.Render(renderArgs).ShouldBe(new BsonDocument { { "cph", 1 }, { "createdDate", -1 } });
         await indexes.Received(1).DropOneAsync("unique_draft_per_cph", token);
+    }
+
+    /// <summary>Allows one draft per user on a holding, leaving drafts without a user key and other statuses out of the index.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task ShouldCreateAUniquePartialIndexOnCphAndUserKeyForDrafts()
+    {
+        await repository.FindDraftAsync("12/345/6789", "user-key", token);
+
+        var call = indexes.ReceivedCalls().Single(received => received.GetMethodInfo().Name == nameof(indexes.CreateManyAsync));
+        var models = ((IEnumerable<CreateIndexModel<SubmissionDocument>>)call.GetArguments()[0]!).ToArray();
+        var model = models.Single(candidate => candidate.Options.Name == "unique_draft_per_cph_userKey");
+        model.Options.Unique.ShouldBe(true);
+        model.Keys.Render(renderArgs).ShouldBe(new BsonDocument { { "cph", 1 }, { "userKey", 1 } });
+        model.Options.PartialFilterExpression.Render(renderArgs).ShouldBe(
+            BsonDocument.Parse("{ status: 'DRAFT', userKey: { $exists: true } }"));
     }
 
     /// <summary>Continues serving reads after index failure and retries on the next call.</summary>
@@ -221,9 +237,9 @@ public sealed class MongoSubmissionRepositoryTests
         var submission = CreateSubmission();
         results = [submission];
 
-        (await repository.FindDraftAsync(submission.Cph, token)).ShouldBeSameAs(submission);
-        (await repository.FindDraftAsync(submission.Cph, token)).ShouldBeSameAs(submission);
-        await repository.ListAsync(submission.Cph, token);
+        (await repository.FindDraftAsync(submission.Cph, "user-key", token)).ShouldBeSameAs(submission);
+        (await repository.FindDraftAsync(submission.Cph, "user-key", token)).ShouldBeSameAs(submission);
+        await repository.ListAsync(submission.Cph, "user-key", token);
 
         attempts.ShouldBe(2);
     }
@@ -269,7 +285,7 @@ public sealed class MongoSubmissionRepositoryTests
         indexes.DropOneAsync("unique_draft_per_cph", token).ThrowsAsync(failure);
 
         await repository.TryInsertDraftAsync(CreateSubmission(), token);
-        await repository.ListAsync("12/345/6789", token);
+        await repository.ListAsync("12/345/6789", "user-key", token);
 
         await indexes.Received(1).DropOneAsync("unique_draft_per_cph", token);
         await indexes.Received(1).CreateManyAsync(Arg.Any<IEnumerable<CreateIndexModel<SubmissionDocument>>>(), token);

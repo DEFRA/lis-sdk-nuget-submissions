@@ -4,6 +4,8 @@
 
 namespace Defra.Livestock.Sdk.Submissions.Tests;
 
+using Defra.Livestock.Sdk.Submissions.Services;
+using Defra.Livestock.Sdk.Submissions.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -32,6 +34,7 @@ public sealed class SubmissionOptionsTests
     public void ShouldRejectInvalidExpiryWindows(int draftDays, int errorDays)
     {
         var services = new ServiceCollection();
+        services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
         services.AddSubmissions(options =>
         {
             options.DraftExpiry = TimeSpan.FromDays(draftDays);
@@ -50,6 +53,7 @@ public sealed class SubmissionOptionsTests
     public void ShouldRejectInvalidSubmittedExpiry(int days)
     {
         var services = new ServiceCollection();
+        services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
         services.AddSubmissions(options => options.SubmittedExpiry = TimeSpan.FromDays(days));
         using var provider = services.BuildServiceProvider();
 
@@ -61,6 +65,7 @@ public sealed class SubmissionOptionsTests
     public void ShouldAcceptPositiveExpiryWindows()
     {
         var services = new ServiceCollection();
+        services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
         services.AddSubmissions(options =>
         {
             options.DraftExpiry = TimeSpan.FromDays(7);

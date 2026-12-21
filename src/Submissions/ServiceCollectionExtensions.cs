@@ -18,9 +18,13 @@ using MongoDB.Driver;
 /// </summary>
 public static class ServiceCollectionExtensions
 {
+    private const string UserKeyProviderRequired =
+        "An ISubmissionUserKeyProvider must be registered to identify the user of each submission call.";
+
     /// <summary>
-    /// Registers the submission repository and service. The host must also register an <c>IMongoDatabase</c> and an
-    /// <see cref="ISubmissionTransfer"/>, such as <see cref="NotConfiguredSubmissionTransfer"/> until its transfer is built.
+    /// Registers the submission repository and service. The host must also register an <c>IMongoDatabase</c>, an
+    /// <see cref="ISubmissionTransfer"/>, such as <see cref="NotConfiguredSubmissionTransfer"/> until its transfer is built,
+    /// and an <see cref="ISubmissionUserKeyProvider"/>, without which start-up fails.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Changes the <see cref="SubmissionOptions"/>, for example the collection name.</param>
@@ -35,6 +39,7 @@ public static class ServiceCollectionExtensions
             .Validate(value => value.DraftExpiry > TimeSpan.Zero, "DraftExpiry must be positive.")
             .Validate(value => value.SubmittedExpiry > TimeSpan.Zero, "SubmittedExpiry must be positive.")
             .Validate(value => value.ErrorExpiry > TimeSpan.Zero, "ErrorExpiry must be positive.")
+            .Validate<IServiceProviderIsService>(HasUserKeyProvider, UserKeyProviderRequired)
             .ValidateOnStart();
         if (configure is not null)
         {
@@ -49,7 +54,10 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Registers an isolated named installation with its own transfer, options, storage and cleanup.</summary>
+    /// <summary>
+    /// Registers an isolated named installation with its own transfer, options, storage and cleanup. It shares the
+    /// host's one <see cref="ISubmissionUserKeyProvider"/>, without which start-up fails.
+    /// </summary>
     /// <typeparam name="TTransfer">The transfer implementation for this installation.</typeparam>
     /// <param name="services">The service collection.</param>
     /// <param name="name">The installation name, also used as its dependency injection key.</param>
@@ -75,6 +83,7 @@ public static class ServiceCollectionExtensions
             .Validate(value => value.DraftExpiry > TimeSpan.Zero, "DraftExpiry must be positive.")
             .Validate(value => value.SubmittedExpiry > TimeSpan.Zero, "SubmittedExpiry must be positive.")
             .Validate(value => value.ErrorExpiry > TimeSpan.Zero, "ErrorExpiry must be positive when configured.")
+            .Validate<IServiceProviderIsService>(HasUserKeyProvider, UserKeyProviderRequired)
             .ValidateOnStart();
         if (configure is not null)
         {
@@ -100,4 +109,7 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
+
+    private static bool HasUserKeyProvider(SubmissionOptions options, IServiceProviderIsService registered) =>
+        registered.IsService(typeof(ISubmissionUserKeyProvider));
 }

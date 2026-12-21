@@ -12,19 +12,20 @@ using Defra.Livestock.Sdk.Submissions.Models;
 internal interface ISubmissionRepository
 {
     /// <summary>
-    /// Finds the latest draft for a CPH.
+    /// Finds a user's latest draft for a CPH. Drafts stored without a user key never match.
     /// </summary>
     /// <param name="cph">The county parish holding number.</param>
+    /// <param name="userKey">The opaque key of the user the draft belongs to.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The latest draft, or null when the CPH has no draft.</returns>
-    Task<SubmissionDocument?> FindDraftAsync(string cph, CancellationToken cancellationToken = default);
+    /// <returns>The latest draft, or null when the user has no draft on the CPH.</returns>
+    Task<SubmissionDocument?> FindDraftAsync(string cph, string userKey, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Stores a new draft.
     /// </summary>
     /// <param name="submission">The draft.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>False when another submission already has the hash id.</returns>
+    /// <returns>False when another submission already has the hash id, or the user already has a draft on the CPH.</returns>
     Task<bool> TryInsertDraftAsync(SubmissionDocument submission, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -36,12 +37,14 @@ internal interface ISubmissionRepository
     Task<SubmissionDocument?> GetByHashIdAsync(string hashId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Lists submissions for a CPH, ordered by creation date from newest to oldest.
+    /// Lists a user's submissions for a CPH, ordered by creation date from newest to oldest.
+    /// Submissions stored without a user key never match.
     /// </summary>
     /// <param name="cph">The county parish holding number.</param>
+    /// <param name="userKey">The opaque key of the user the submissions belong to.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The submissions for the CPH, or an empty collection when none exist.</returns>
-    Task<IReadOnlyCollection<SubmissionDocument>> ListAsync(string cph, CancellationToken cancellationToken = default);
+    /// <returns>The user's submissions for the CPH, or an empty collection when none exist.</returns>
+    Task<IReadOnlyCollection<SubmissionDocument>> ListAsync(string cph, string userKey, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Saves a draft, as long as it is still a draft at <paramref name="expectedVersion"/>.

@@ -44,6 +44,7 @@ public sealed class NamedSubmissionTests
         builder.Services.AddKeyedSingleton<ISubmissionRepository>("vetcheck", vetcheck);
         builder.Services.AddKeyedSingleton<ISubmissionTransfer>("register", registerTransfer);
         builder.Services.AddKeyedSingleton<ISubmissionTransfer>("vetcheck", vetcheckTransfer);
+        builder.Services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
         builder.Services.AddNamedSubmissions<NotConfiguredSubmissionTransfer>("register");
         builder.Services.AddNamedSubmissions<NotConfiguredSubmissionTransfer>("vetcheck");
         await using var app = builder.Build();
@@ -63,10 +64,15 @@ public sealed class NamedSubmissionTests
         var token = TestContext.Current.CancellationToken;
         await app.StartAsync(token);
         using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.Add(StubSubmissionUserKeyProvider.HeaderName, "user-a");
         var registerId = await StartAsync(client, "register-submissions", token);
         var vetcheckId = await StartAsync(client, "vetcheck-submissions", token);
+        (await StartAsync(client, "register-submissions", token)).ShouldBe(registerId);
+        (await StartAsync(client, "vetcheck-submissions", token)).ShouldBe(vetcheckId);
         register.Stored.ShouldHaveSingleItem().HashId.ShouldBe(registerId);
+        register.Stored.ShouldHaveSingleItem().UserKey.ShouldBe("user-a");
         vetcheck.Stored.ShouldHaveSingleItem().HashId.ShouldBe(vetcheckId);
+        vetcheck.Stored.ShouldHaveSingleItem().UserKey.ShouldBe("user-a");
         using var crossRead = await client.GetAsync($"/vetcheck-submissions/12/345/6789/{registerId}", token);
         crossRead.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         using var crossResume = await client.GetAsync($"/register-submissions/12/345/6789/start?key={vetcheckId}", token);
@@ -94,6 +100,7 @@ public sealed class NamedSubmissionTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
         var shared = Substitute.For<IMongoDatabase>();
         var dedicated = Substitute.For<IMongoDatabase>();
         services.AddSingleton(shared);
@@ -130,6 +137,7 @@ public sealed class NamedSubmissionTests
         var now = new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero);
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
         services.AddSingleton<TimeProvider>(new FixedTimeProvider(now));
         services.AddKeyedSingleton<ISubmissionRepository>("register", register);
         services.AddKeyedSingleton<ISubmissionRepository>("vetcheck", vetcheck);
@@ -172,6 +180,7 @@ public sealed class NamedSubmissionTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
         services.AddSingleton(Substitute.For<IMongoDatabase>());
         services.AddSingleton<ISubmissionTransfer, NotConfiguredSubmissionTransfer>();
         services.AddSubmissions(options => options.CollectionName = "default_submissions");

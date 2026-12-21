@@ -69,7 +69,7 @@ public static class SubmissionEndpoints
         group.MapGet(
                 "/{county}/{parish}/{holding}",
                 ([AsParameters] CphRoute cph, HttpContext context, CancellationToken token) =>
-                ListSubmissions(cph, ResolveService(context, name), token))
+                ListSubmissions(cph, ResolveUserKey(context), ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.ListSubmissions.Name : name + "." + OpenApiMetadata.ListSubmissions.Name)
             .WithSummary(OpenApiMetadata.ListSubmissions.Summary)
             .WithDescription(OpenApiMetadata.ListSubmissions.Description)
@@ -79,7 +79,7 @@ public static class SubmissionEndpoints
         group.MapGet(
                 "/{county}/{parish}/{holding}/start",
                 ([AsParameters] CphRoute cph, string? key, HttpContext context, CancellationToken token) =>
-                StartSubmission(cph, key, ResolveService(context, name), token))
+                StartSubmission(cph, ResolveUserKey(context), key, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.StartSubmission.Name : name + "." + OpenApiMetadata.StartSubmission.Name)
             .WithSummary(OpenApiMetadata.StartSubmission.Summary)
             .WithDescription(OpenApiMetadata.StartSubmission.Description)
@@ -91,7 +91,7 @@ public static class SubmissionEndpoints
         group.MapGet(
                 "/{county}/{parish}/{holding}/{submissionId}",
                 ([AsParameters] CphRoute cph, string submissionId, HttpContext context, CancellationToken token) =>
-                GetSubmission(cph, submissionId, ResolveService(context, name), token))
+                GetSubmission(cph, ResolveUserKey(context), submissionId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.GetSubmission.Name : name + "." + OpenApiMetadata.GetSubmission.Name)
             .WithSummary(OpenApiMetadata.GetSubmission.Summary)
             .WithDescription(OpenApiMetadata.GetSubmission.Description)
@@ -101,7 +101,7 @@ public static class SubmissionEndpoints
         group.MapDelete(
                 "/{county}/{parish}/{holding}/{submissionId}",
                 ([AsParameters] CphRoute cph, string submissionId, HttpContext context, CancellationToken token) =>
-                DeleteSubmission(cph, submissionId, ResolveService(context, name), token))
+                DeleteSubmission(cph, ResolveUserKey(context), submissionId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.DeleteSubmission.Name : name + "." + OpenApiMetadata.DeleteSubmission.Name)
             .WithSummary(OpenApiMetadata.DeleteSubmission.Summary)
             .WithDescription(OpenApiMetadata.DeleteSubmission.Description)
@@ -113,7 +113,7 @@ public static class SubmissionEndpoints
         group.MapPost(
                 "/{county}/{parish}/{holding}/{submissionId}/properties",
                 ([AsParameters] CphRoute cph, string submissionId, SubmissionPropertiesRequest? request, HttpContext context, CancellationToken token) =>
-                UpsertSubmissionProperties(cph, submissionId, request, ResolveService(context, name), token))
+                UpsertSubmissionProperties(cph, ResolveUserKey(context), submissionId, request, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.UpsertProperties.Name : name + "." + OpenApiMetadata.UpsertProperties.Name)
             .WithSummary(OpenApiMetadata.UpsertProperties.Summary)
             .WithDescription(OpenApiMetadata.UpsertProperties.Description)
@@ -125,7 +125,7 @@ public static class SubmissionEndpoints
         group.MapPatch(
                 "/{county}/{parish}/{holding}/{submissionId}/properties",
                 ([AsParameters] CphRoute cph, string submissionId, SubmissionPropertiesRequest? request, HttpContext context, CancellationToken token) =>
-                UpsertSubmissionProperties(cph, submissionId, request, ResolveService(context, name), token))
+                UpsertSubmissionProperties(cph, ResolveUserKey(context), submissionId, request, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.PatchProperties.Name : name + "." + OpenApiMetadata.PatchProperties.Name)
             .WithSummary(OpenApiMetadata.PatchProperties.Summary)
             .WithDescription(OpenApiMetadata.PatchProperties.Description)
@@ -137,7 +137,7 @@ public static class SubmissionEndpoints
         group.MapGet(
                 "/{county}/{parish}/{holding}/{submissionId}/{animalId}",
                 ([AsParameters] CphRoute cph, string submissionId, string animalId, HttpContext context, CancellationToken token) =>
-                GetSubmissionAnimal(cph, submissionId, animalId, ResolveService(context, name), token))
+                GetSubmissionAnimal(cph, ResolveUserKey(context), submissionId, animalId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.GetAnimal.Name : name + "." + OpenApiMetadata.GetAnimal.Name)
             .WithSummary(OpenApiMetadata.GetAnimal.Summary)
             .WithDescription(OpenApiMetadata.GetAnimal.Description)
@@ -147,7 +147,7 @@ public static class SubmissionEndpoints
         group.MapPost(
                 "/{county}/{parish}/{holding}/{submissionId}/{animalId}",
                 ([AsParameters] CphRoute cph, string submissionId, string animalId, AnimalRequest? request, HttpContext context, CancellationToken token) =>
-                UpsertSubmissionAnimal(cph, submissionId, animalId, request, ResolveService(context, name), token))
+                UpsertSubmissionAnimal(cph, ResolveUserKey(context), submissionId, animalId, request, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.UpsertAnimal.Name : name + "." + OpenApiMetadata.UpsertAnimal.Name)
             .WithSummary(OpenApiMetadata.UpsertAnimal.Summary)
             .WithDescription(OpenApiMetadata.UpsertAnimal.Description)
@@ -159,7 +159,7 @@ public static class SubmissionEndpoints
         group.MapPatch(
                 "/{county}/{parish}/{holding}/{submissionId}/{animalId}",
                 ([AsParameters] CphRoute cph, string submissionId, string animalId, AnimalRequest? request, HttpContext context, CancellationToken token) =>
-                UpsertSubmissionAnimal(cph, submissionId, animalId, request, ResolveService(context, name), token))
+                UpsertSubmissionAnimal(cph, ResolveUserKey(context), submissionId, animalId, request, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.PatchAnimal.Name : name + "." + OpenApiMetadata.PatchAnimal.Name)
             .WithSummary(OpenApiMetadata.PatchAnimal.Summary)
             .WithDescription(OpenApiMetadata.PatchAnimal.Description)
@@ -171,7 +171,7 @@ public static class SubmissionEndpoints
         group.MapDelete(
                 "/{county}/{parish}/{holding}/{submissionId}/{animalId}",
                 ([AsParameters] CphRoute cph, string submissionId, string animalId, HttpContext context, CancellationToken token) =>
-                DeleteSubmissionAnimal(cph, submissionId, animalId, ResolveService(context, name), token))
+                DeleteSubmissionAnimal(cph, ResolveUserKey(context), submissionId, animalId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.DeleteAnimal.Name : name + "." + OpenApiMetadata.DeleteAnimal.Name)
             .WithSummary(OpenApiMetadata.DeleteAnimal.Summary)
             .WithDescription(OpenApiMetadata.DeleteAnimal.Description)
@@ -183,7 +183,7 @@ public static class SubmissionEndpoints
         group.MapPost(
                 "/{county}/{parish}/{holding}/{submissionId}",
                 ([AsParameters] CphRoute cph, string submissionId, HttpContext context, CancellationToken token) =>
-                SubmitSubmission(cph, submissionId, ResolveService(context, name), token))
+                SubmitSubmission(cph, ResolveUserKey(context), submissionId, ResolveService(context, name), token))
             .WithName(name is null ? OpenApiMetadata.SubmitSubmission.Name : name + "." + OpenApiMetadata.SubmitSubmission.Name)
             .WithSummary(OpenApiMetadata.SubmitSubmission.Summary)
             .WithDescription(OpenApiMetadata.SubmitSubmission.Description)
@@ -196,52 +196,69 @@ public static class SubmissionEndpoints
         return group;
     }
 
+    private static string ResolveUserKey(HttpContext context)
+    {
+        var userKey = context.RequestServices.GetRequiredService<ISubmissionUserKeyProvider>().GetUserKey(context);
+
+        return string.IsNullOrWhiteSpace(userKey)
+            ? throw new InvalidOperationException("The submission user key provider returned no user key.")
+            : userKey;
+    }
+
     private static ISubmissionService ResolveService(HttpContext context, string? name) => name is null
         ? context.RequestServices.GetRequiredService<ISubmissionService>()
         : context.RequestServices.GetRequiredKeyedService<ISubmissionService>(name);
 
     private static async Task<IResult> ListSubmissions(
         [AsParameters] CphRoute cph,
+        string userKey,
         ISubmissionService submissionService,
         CancellationToken cancellationToken)
     {
         return TypedResults.Ok(await submissionService.ListAsync(
             cph.ToString(),
+            userKey,
             cancellationToken));
     }
 
     private static async Task<IResult> StartSubmission(
         [AsParameters] CphRoute cph,
+        string userKey,
         string? key,
         ISubmissionService submissionService,
         CancellationToken cancellationToken)
     {
         return TypedResults.Ok(await submissionService.StartAsync(
             cph.ToString(),
+            userKey,
             key,
             cancellationToken));
     }
 
     private static async Task<IResult> GetSubmission(
         [AsParameters] CphRoute cph,
+        string userKey,
         string submissionId,
         ISubmissionService submissionService,
         CancellationToken cancellationToken)
     {
         return TypedResults.Ok(await submissionService.GetSubmissionAsync(
             cph.ToString(),
+            userKey,
             submissionId,
             cancellationToken));
     }
 
     private static async Task<IResult> DeleteSubmission(
         [AsParameters] CphRoute cph,
+        string userKey,
         string submissionId,
         ISubmissionService submissionService,
         CancellationToken cancellationToken)
     {
         await submissionService.DeleteSubmissionAsync(
             cph.ToString(),
+            userKey,
             submissionId,
             cancellationToken);
         return TypedResults.Ok();
@@ -249,6 +266,7 @@ public static class SubmissionEndpoints
 
     private static async Task<IResult> GetSubmissionAnimal(
         [AsParameters] CphRoute cph,
+        string userKey,
         string submissionId,
         string animalId,
         ISubmissionService submissionService,
@@ -256,6 +274,7 @@ public static class SubmissionEndpoints
     {
         return TypedResults.Ok(await submissionService.GetAnimalAsync(
             cph.ToString(),
+            userKey,
             submissionId,
             animalId,
             cancellationToken));
@@ -263,6 +282,7 @@ public static class SubmissionEndpoints
 
     private static async Task<IResult> UpsertSubmissionAnimal(
         [AsParameters] CphRoute cph,
+        string userKey,
         string submissionId,
         string animalId,
         AnimalRequest? request,
@@ -273,6 +293,7 @@ public static class SubmissionEndpoints
 
         await submissionService.UpsertAnimalAsync(
             cph.ToString(),
+            userKey,
             submissionId,
             animalId,
             request,
@@ -282,6 +303,7 @@ public static class SubmissionEndpoints
 
     private static async Task<IResult> UpsertSubmissionProperties(
         [AsParameters] CphRoute cph,
+        string userKey,
         string submissionId,
         SubmissionPropertiesRequest? request,
         ISubmissionService submissionService,
@@ -291,6 +313,7 @@ public static class SubmissionEndpoints
 
         await submissionService.UpsertPropertiesAsync(
             cph.ToString(),
+            userKey,
             submissionId,
             request,
             cancellationToken);
@@ -299,6 +322,7 @@ public static class SubmissionEndpoints
 
     private static async Task<IResult> DeleteSubmissionAnimal(
         [AsParameters] CphRoute cph,
+        string userKey,
         string submissionId,
         string animalId,
         ISubmissionService submissionService,
@@ -306,6 +330,7 @@ public static class SubmissionEndpoints
     {
         await submissionService.DeleteAnimalAsync(
             cph.ToString(),
+            userKey,
             submissionId,
             animalId,
             cancellationToken);
@@ -314,12 +339,14 @@ public static class SubmissionEndpoints
 
     private static async Task<IResult> SubmitSubmission(
         [AsParameters] CphRoute cph,
+        string userKey,
         string submissionId,
         ISubmissionService submissionService,
         CancellationToken cancellationToken)
     {
         await submissionService.SubmitAsync(
             cph.ToString(),
+            userKey,
             submissionId,
             cancellationToken);
         return TypedResults.Ok();
