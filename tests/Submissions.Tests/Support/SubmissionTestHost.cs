@@ -41,7 +41,7 @@ internal sealed class SubmissionTestHost : IAsyncDisposable
 
     public HttpClient Client { get; }
 
-    public static async Task<SubmissionTestHost> StartAsync(string? routePrefix = null, bool registerUserKeyProvider = true)
+    public static async Task<SubmissionTestHost> StartAsync(string? routePrefix = null, bool registerUserKeyProvider = true, bool useHubToken = false)
     {
         var repository = new InMemorySubmissionRepository();
         var transfer = new RecordingSubmissionTransfer();
@@ -54,7 +54,11 @@ internal sealed class SubmissionTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IMongoDatabase>(_ => throw new InvalidOperationException("Mongo is not used by these tests."));
         builder.Services.AddSingleton<ISubmissionRepository>(repository);
         builder.Services.AddSingleton<ISubmissionTransfer>(transfer);
-        if (registerUserKeyProvider)
+        if (useHubToken)
+        {
+            builder.Services.AddHubTokenSubmissionUserKey();
+        }
+        else if (registerUserKeyProvider)
         {
             builder.Services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
         }

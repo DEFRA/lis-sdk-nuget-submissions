@@ -57,6 +57,41 @@ public sealed class ServiceCollectionExtensionsTests
         Should.NotThrow(() => provider.GetRequiredService<IStartupValidator>().Validate());
     }
 
+    /// <summary>The extension registers the hub token provider as a singleton.</summary>
+    [Fact]
+    public void AddHubTokenSubmissionUserKeyShouldRegisterTheProvider()
+    {
+        var services = CreateServices();
+        services.AddHubTokenSubmissionUserKey();
+        using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<ISubmissionUserKeyProvider>().ShouldBeOfType<HubTokenSubmissionUserKeyProvider>();
+    }
+
+    /// <summary>A provider the host registered first is kept.</summary>
+    [Fact]
+    public void AddHubTokenSubmissionUserKeyShouldKeepAnEarlierProvider()
+    {
+        var services = CreateServices();
+        services.AddSingleton<ISubmissionUserKeyProvider, StubSubmissionUserKeyProvider>();
+        services.AddHubTokenSubmissionUserKey();
+        using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<ISubmissionUserKeyProvider>().ShouldBeOfType<StubSubmissionUserKeyProvider>();
+    }
+
+    /// <summary>AddSubmissions alone does not register the hub token provider.</summary>
+    [Fact]
+    public void AddSubmissionsShouldStillFailStartupWithoutAProvider()
+    {
+        var services = CreateServices();
+        services.AddSubmissions();
+        using var provider = services.BuildServiceProvider();
+
+        Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate())
+            .Failures.ShouldContain(UserKeyProviderRequired);
+    }
+
     private static ServiceCollection CreateServices()
     {
         var services = new ServiceCollection();

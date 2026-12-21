@@ -40,11 +40,28 @@ app.MapSubmissionEndpoints().RequireAuthorization(policy);
 `AddSubmissions(options => options.CollectionName = "...")` changes the collection, `submissions` by default.
 `MapSubmissionEndpoints("prefix")` changes the route prefix, `submission` by default.
 
-The package does not read headers or tokens. The host registers one `ISubmissionUserKeyProvider`, which serves the
-default and every named installation; start-up fails without one. It returns an opaque, non-empty key for the user
-making the request. The host must refuse a request it cannot identify a user for (401) before the endpoint runs, for
-example in an endpoint filter on the group that `MapSubmissionEndpoints` returns; a provider that returns an empty key
-causes a 500. The package never logs the key.
+The host registers one `ISubmissionUserKeyProvider`, which serves the default and every named installation; start-up
+fails without one. It returns an opaque, non-empty key for the user making the request. The host must refuse a request
+it cannot identify a user for (401) before the endpoint runs, for example in an endpoint filter on the group that
+`MapSubmissionEndpoints` returns; a provider that returns an empty key causes a 500. The package never logs the key.
+
+The package ships a ready-made provider. `services.AddHubTokenSubmissionUserKey()` registers
+`HubTokenSubmissionUserKeyProvider` (with `TryAddSingleton`, so a provider the host registered first wins; it is not
+registered by `AddSubmissions` or `AddNamedSubmissions`). It reads the hub token the spoke forwards in the
+`x-lis-jwt-assertion` header. The token is only decoded, not verified: the signature, expiry, issuer and audience are
+not checked, because the spoke has already done so. The key is the base64url SHA-256 of the `iss` and `sub` claims, so
+no claim is stored or logged. A host can instead register its own `ISubmissionUserKeyProvider`.
+
+The provider throws `InvalidOperationException` when the request has no readable token, so refuse those requests first:
+
+```csharp
+services.AddHubTokenSubmissionUserKey();
+
+app.MapSubmissionEndpoints().AddEndpointFilter(async (context, next) =>
+    HubTokenUserKey.TryRead(context.HttpContext, out _)
+        ? await next(context)
+        : Results.Unauthorized());
+```
 
 ### Multiple installations in one host
 

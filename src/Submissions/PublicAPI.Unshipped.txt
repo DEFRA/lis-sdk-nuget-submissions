@@ -21,3 +21,10 @@ Defra.Livestock.Sdk.Submissions.Services.ISubmissionService.UpsertAnimalAsync(st
 Defra.Livestock.Sdk.Submissions.Services.ISubmissionService.UpsertPropertiesAsync(string! cph, string! userKey, string! submissionId, Defra.Livestock.Sdk.Submissions.Models.SubmissionPropertiesRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Defra.Livestock.Sdk.Submissions.Services.ISubmissionUserKeyProvider
 Defra.Livestock.Sdk.Submissions.Services.ISubmissionUserKeyProvider.GetUserKey(Microsoft.AspNetCore.Http.HttpContext! context) -> string!
+const Defra.Livestock.Sdk.Submissions.Services.HubTokenUserKey.HeaderName = "x-lis-jwt-assertion" -> string!
+Defra.Livestock.Sdk.Submissions.Services.HubTokenSubmissionUserKeyProvider
+Defra.Livestock.Sdk.Submissions.Services.HubTokenSubmissionUserKeyProvider.GetUserKey(Microsoft.AspNetCore.Http.HttpContext! context) -> string!
+Defra.Livestock.Sdk.Submissions.Services.HubTokenSubmissionUserKeyProvider.HubTokenSubmissionUserKeyProvider() -> void
+Defra.Livestock.Sdk.Submissions.Services.HubTokenUserKey
+static Defra.Livestock.Sdk.Submissions.Services.HubTokenUserKey.TryRead(Microsoft.AspNetCore.Http.HttpContext! context, out string? userKey) -> bool
+static Defra.Livestock.Sdk.Submissions.ServiceCollectionExtensions.AddHubTokenSubmissionUserKey(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

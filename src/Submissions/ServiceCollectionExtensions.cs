@@ -110,6 +110,21 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers the ready-made <see cref="HubTokenSubmissionUserKeyProvider"/>, which takes the user key from the hub token
+    /// the spoke forwards. A provider the host registered first is kept.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <returns>The same service collection, so calls can be chained.</returns>
+    public static IServiceCollection AddHubTokenSubmissionUserKey(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton<ISubmissionUserKeyProvider, HubTokenSubmissionUserKeyProvider>();
+
+        return services;
+    }
+
     private static bool HasUserKeyProvider(SubmissionOptions options, IServiceProviderIsService registered) =>
         registered.IsService(typeof(ISubmissionUserKeyProvider));
 }
