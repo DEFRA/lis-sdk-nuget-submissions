@@ -20,6 +20,7 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
 {
     private const string Cph = "12/345/6789";
     private const string StartUrl = "/submission/12/345/6789/start";
+    private const string DraftUrl = "/submission/12/345/6789/draft";
     private const string ListUrl = "/submission/12/345/6789";
     private const string Animal = "UK123123123";
     private const string UserA = SubmissionTestHost.DefaultUserKey;
@@ -904,6 +905,186 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    /// <summary>GET draft with no draft returns 404 and creates nothing.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task GetDraftShouldReturn404AndCreateNothingWhenThereIsNoDraft()
+    {
+        using var first = await Client.GetAsync(DraftUrl, TestContext.Current.CancellationToken);
+        using var second = await Client.GetAsync(DraftUrl, TestContext.Current.CancellationToken);
+
+        first.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        second.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        host.Repository.Stored.ShouldBeEmpty();
+    }
+
+    /// <summary>GET draft with an invalid CPH returns 400.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task DraftShouldReturn400ForAnInvalidCph()
+    {
+        using var get = await Client.GetAsync("/submission/1/345/6789/draft", TestContext.Current.CancellationToken);
+        using var post = await PostAsync("/submission/1/345/6789/draft");
+
+        get.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        post.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    /// <summary>POST draft with no draft returns an empty new draft, and GET then returns the same one.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task PostDraftShouldCreateAnEmptyDraftThatGetDraftReturns()
+    {
+        using var created = await PostJsonAsync(DraftUrl);
+        using var read = await GetJsonAsync(DraftUrl);
+
+        created.RootElement.GetProperty("submission-id").GetString().ShouldNotBeNullOrWhiteSpace();
+        created.RootElement.GetProperty("animals").GetArrayLength().ShouldBe(0);
+        created.RootElement.GetProperty("status").GetString().ShouldBe("DRAFT");
+        read.RootElement.GetProperty("submission-id").GetString().ShouldBe(created.RootElement.GetProperty("submission-id").GetString());
+        read.RootElement.GetProperty("created-date").GetString().ShouldBe(created.RootElement.GetProperty("created-date").GetString());
+        host.Repository.Stored.ShouldHaveSingleItem();
+    }
+
+    /// <summary>GET draft returns animals and does not create, change or delete anything.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task GetDraftShouldReturnTheExistingDraftWithItsAnimals()
+    {
+        var id = await StartAsync();
+        (await PostAsync($"{ListUrl}/{id}/{Animal}", AnimalJson("complete", DateOfBirth))).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var body = await GetJsonAsync(DraftUrl);
+
+        body.RootElement.GetProperty("submission-id").GetString().ShouldBe(id);
+        body.RootElement.GetProperty("animals").GetArrayLength().ShouldBe(1);
+        host.Repository.Stored.ShouldHaveSingleItem().HashId.ShouldBe(id);
+    }
+
+    /// <summary>POST draft deletes the old draft with its animals and returns a new empty one.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task PostDraftShouldReplaceAnExistingDraft()
+    {
+        var oldId = await StartAsync();
+        (await PostAsync($"{ListUrl}/{oldId}/{Animal}", AnimalJson("complete", DateOfBirth))).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var created = await PostJsonAsync(DraftUrl);
+
+        var newId = created.RootElement.GetProperty("submission-id").GetString()!;
+        newId.ShouldNotBe(oldId);
+        created.RootElement.GetProperty("animals").GetArrayLength().ShouldBe(0);
+        using var oldRead = await Client.GetAsync($"{ListUrl}/{oldId}", TestContext.Current.CancellationToken);
+        oldRead.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        host.Repository.Stored.ShouldHaveSingleItem().HashId.ShouldBe(newId);
+    }
+
+    /// <summary>POST draft leaves the user's sent submission on the CPH alone.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task PostDraftShouldLeaveASentSubmissionAlone()
+    {
+        var sent = await StartAsync();
+        (await PostAsync($"{ListUrl}/{sent}/{Animal}", AnimalJson("complete", DateOfBirth))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PostAsync($"{ListUrl}/{sent}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var created = await PostJsonAsync(DraftUrl);
+
+        host.Repository.Stored.Count.ShouldBe(2);
+        host.Repository.Stored.ShouldContain(s => s.HashId == sent && s.Status == SubmissionStatus.Submitted);
+        host.Repository.Stored.ShouldContain(s => s.HashId == created.RootElement.GetProperty("submission-id").GetString() && s.Status == SubmissionStatus.Draft);
+    }
+
+    /// <summary>Two users on one CPH each have their own draft, and one user's POST does not delete the other's.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task PostDraftShouldLeaveAnotherUsersDraftAlone()
+    {
+        var other = await StartAsync(UserB);
+        var mine = await StartAsync();
+
+        using var created = await PostJsonAsync(DraftUrl);
+
+        var newId = created.RootElement.GetProperty("submission-id").GetString();
+        newId.ShouldNotBe(mine);
+        host.Repository.Stored.Count.ShouldBe(2);
+        host.Repository.Stored.ShouldContain(s => s.HashId == other && s.UserKey == UserB);
+        using var otherDraft = await SendAsync(HttpMethod.Get, DraftUrl, UserB);
+        otherDraft.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var otherBody = JsonDocument.Parse(await otherDraft.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        otherBody.RootElement.GetProperty("submission-id").GetString().ShouldBe(other);
+    }
+
+    /// <summary>POST draft leaves a draft on another CPH alone.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task PostDraftShouldLeaveADraftOnAnotherCphAlone()
+    {
+        using var otherCph = await GetJsonAsync("/submission/12/345/6790/start");
+
+        using var created = await PostJsonAsync(DraftUrl);
+
+        host.Repository.Stored.Count.ShouldBe(2);
+        host.Repository.Stored.ShouldContain(s => s.HashId == otherCph.RootElement.GetProperty("submission-id").GetString());
+    }
+
+    /// <summary>A draft with no user key is neither returned by GET draft nor deleted by POST draft.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task DraftShouldIgnoreAKeylessDraft()
+    {
+        await host.Repository.TryInsertDraftAsync(CreateDraft("ABC-DEF-GHJ", userKey: null), TestContext.Current.CancellationToken);
+
+        using var get = await Client.GetAsync(DraftUrl, TestContext.Current.CancellationToken);
+        using var created = await PostJsonAsync(DraftUrl);
+
+        get.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        host.Repository.Stored.Count.ShouldBe(2);
+        host.Repository.Stored.ShouldContain(s => s.HashId == "ABC-DEF-GHJ" && s.UserKey == null);
+    }
+
+    /// <summary>POST draft clears a draft a concurrent request created first, and tries again.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task PostDraftShouldTryAgainWhenAConcurrentRequestGotInFirst()
+    {
+        host.Repository.DraftCreatedByAnotherRequest = CreateDraft("ABC-DEF-GHJ", UserA);
+
+        using var created = await PostJsonAsync(DraftUrl);
+
+        var stored = host.Repository.Stored.ShouldHaveSingleItem();
+        stored.HashId.ShouldBe(created.RootElement.GetProperty("submission-id").GetString());
+        stored.HashId.ShouldNotBe("ABC-DEF-GHJ");
+    }
+
+    /// <summary>POST draft returns 409 when it keeps failing to insert.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task PostDraftShouldReturn409WhenTheInsertKeepsFailing()
+    {
+        host.Repository.HashIdClashes = 3;
+
+        using var response = await PostAsync(DraftUrl);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    /// <summary>GET and POST on the draft route reach the draft handlers, not get-submission or submit.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task DraftRoutesShouldBeMatchedBeforeTheSubmissionIdRoutes()
+    {
+        // The literal segment reaches the draft handlers: get-submission and submit would answer 404 for the id "draft".
+        var id = await StartAsync();
+
+        using var read = await GetJsonAsync(DraftUrl);
+        using var replaced = await PostJsonAsync(DraftUrl);
+
+        read.RootElement.GetProperty("submission-id").GetString().ShouldBe(id);
+        replaced.RootElement.GetProperty("submission-id").GetString().ShouldNotBe(id);
+        host.Transfer.TransferredIds.ShouldBeEmpty();
+    }
+
     private static string AnimalJson(string status, string data) => $$"""{"status":"{{status}}","data":{{data}}}""";
 
     private static string PropertiesJson(string properties) => $$"""{"properties":{{properties}}}""";
@@ -950,6 +1131,13 @@ public sealed class SubmissionEndpointsTests : IAsyncLifetime
     private async Task<JsonDocument> GetJsonAsync(string url)
     {
         using var response = await Client.GetAsync(url, TestContext.Current.CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    private async Task<JsonDocument> PostJsonAsync(string url)
+    {
+        using var response = await PostAsync(url);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }

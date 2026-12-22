@@ -88,6 +88,29 @@ public static class SubmissionEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        // The literal draft segment takes precedence over the submissionId parameter on GET and POST.
+        group.MapGet(
+                "/{county}/{parish}/{holding}/draft",
+                ([AsParameters] CphRoute cph, HttpContext context, CancellationToken token) =>
+                GetDraft(cph, ResolveUserKey(context), ResolveService(context, name), token))
+            .WithName(name is null ? OpenApiMetadata.GetDraft.Name : name + "." + OpenApiMetadata.GetDraft.Name)
+            .WithSummary(OpenApiMetadata.GetDraft.Summary)
+            .WithDescription(OpenApiMetadata.GetDraft.Description)
+            .Produces<SubmissionResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+
+        group.MapPost(
+                "/{county}/{parish}/{holding}/draft",
+                ([AsParameters] CphRoute cph, HttpContext context, CancellationToken token) =>
+                ReplaceDraft(cph, ResolveUserKey(context), ResolveService(context, name), token))
+            .WithName(name is null ? OpenApiMetadata.ReplaceDraft.Name : name + "." + OpenApiMetadata.ReplaceDraft.Name)
+            .WithSummary(OpenApiMetadata.ReplaceDraft.Summary)
+            .WithDescription(OpenApiMetadata.ReplaceDraft.Description)
+            .Produces<SubmissionResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         group.MapGet(
                 "/{county}/{parish}/{holding}/{submissionId}",
                 ([AsParameters] CphRoute cph, string submissionId, HttpContext context, CancellationToken token) =>
@@ -232,6 +255,30 @@ public static class SubmissionEndpoints
             cph.ToString(),
             userKey,
             key,
+            cancellationToken));
+    }
+
+    private static async Task<IResult> GetDraft(
+        [AsParameters] CphRoute cph,
+        string userKey,
+        ISubmissionService submissionService,
+        CancellationToken cancellationToken)
+    {
+        return TypedResults.Ok(await submissionService.GetDraftAsync(
+            cph.ToString(),
+            userKey,
+            cancellationToken));
+    }
+
+    private static async Task<IResult> ReplaceDraft(
+        [AsParameters] CphRoute cph,
+        string userKey,
+        ISubmissionService submissionService,
+        CancellationToken cancellationToken)
+    {
+        return TypedResults.Ok(await submissionService.ReplaceDraftAsync(
+            cph.ToString(),
+            userKey,
             cancellationToken));
     }
 

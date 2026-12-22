@@ -14,6 +14,9 @@ internal sealed partial class SubmissionService
     [LoggerMessage(LogLevel.Information, "Created a draft submission. SubmissionId: {SubmissionId}, Cph: {Cph}")]
     partial void LogCreatedDraftSubmission(string submissionId, string cph);
 
+    [LoggerMessage(LogLevel.Information, "Replaced the draft submissions with a new draft. ReplacedSubmissionIds: [{ReplacedSubmissionIds}], SubmissionId: {SubmissionId}, Cph: {Cph}")]
+    partial void LogReplacedDraftSubmission(string replacedSubmissionIds, string submissionId, string cph);
+
     [LoggerMessage(LogLevel.Information, "Deleted an animal from a draft submission, leaving {AnimalCount} animals. SubmissionId: {SubmissionId}")]
     partial void LogDeletedAnimal(string submissionId, int animalCount);
 

@@ -107,6 +107,8 @@ All take the CPH as `{county}/{parish}/{holding}` route segments.
 |---|---|---|
 | GET | `/submission/{cph}` | Lists the user's submissions on the CPH, newest first |
 | GET | `/submission/{cph}/start` | Resumes the user's draft on the CPH, creating one if they have none; `?key={submissionId}` resumes that draft |
+| GET | `/submission/{cph}/draft` | Returns the user's open draft on the CPH, with its animals; 404 if they have none, and it never creates one |
+| POST | `/submission/{cph}/draft` | Deletes every draft the user has on the CPH and returns a new empty one (no request body); sent submissions, other users' drafts and other CPHs are untouched |
 | GET | `/submission/{cph}/{submissionId}` | Returns a submission, its properties and its animals |
 | DELETE | `/submission/{cph}/{submissionId}` | Permanently deletes a submission in any status, with its properties and animals |
 | POST, PATCH | `/submission/{cph}/{submissionId}/properties` | Replaces the draft's properties |
@@ -127,6 +129,8 @@ With the named installations above hosted at `https://localhost:5001`, CPH `12/3
 |---|---|---|
 | Start or resume the latest register draft | GET | `https://localhost:5001/register-submissions/12/345/6789/start` |
 | Resume a specific register draft | GET | `https://localhost:5001/register-submissions/12/345/6789/start?key=ABC-DEF-GHJ` |
+| Get the user's register draft, 404 if none | GET | `https://localhost:5001/register-submissions/12/345/6789/draft` |
+| Replace the user's register draft with a new empty one | POST | `https://localhost:5001/register-submissions/12/345/6789/draft` |
 | List register submissions | GET | `https://localhost:5001/register-submissions/12/345/6789` |
 | Get a register submission | GET | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ` |
 | Delete a register submission | DELETE | `https://localhost:5001/register-submissions/12/345/6789/ABC-DEF-GHJ` |
@@ -142,6 +146,9 @@ With the named installations above hosted at `https://localhost:5001`, CPH `12/3
 Use the submission id returned by that installation's start response in subsequent requests. A register submission
 id cannot be used to resume or access a vetcheck submission. Omitting `key` resumes the user's draft for that CPH,
 creating one only when none exists. Successful transfer confirms receipt and retains the local submission with `SUBMITTED` status and `SubmittedDate`.
+
+`start` and the list are unchanged and still exist. `draft` is a literal route segment, so `GET` and `POST` on `draft`
+are never treated as a submission id. In code, call `ISubmissionService.GetDraftAsync` and `ReplaceDraftAsync`.
 
 For the default installation mapped with `app.MapSubmissionEndpoints()`, the equivalent start URL is
 `https://localhost:5001/submission/12/345/6789/start`. Replace the example host and port with your service's address.
@@ -307,6 +314,12 @@ Saves check the document's `version`, so a change made by another request since 
 Deleting a submission removes its document from the collection, whatever its status. A submission that is unknown or
 belongs to another CPH or another user returns 404. The delete checks `version` too, so it returns 409 if another request changed
 the submission since it was read. In code, call `ISubmissionService.DeleteSubmissionAsync`.
+
+### Upgrading from 0.6
+
+- Additive: no existing endpoint, signature or behaviour changes, so there is no HTTP change.
+- `ISubmissionService` gains `GetDraftAsync` and `ReplaceDraftAsync`. Anything that implements it, such as test fakes or
+  decorators, must add the two methods.
 
 ### Upgrading from 0.5
 
