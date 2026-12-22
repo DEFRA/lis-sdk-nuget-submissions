@@ -50,7 +50,6 @@ internal sealed partial class MongoSubmissionRepository : ISubmissionRepository
             .Find(submission => submission.Cph == cph
                 && submission.UserKey == userKey
                 && submission.Status == SubmissionStatus.Draft)
-            .Project(submission => new { submission.Id, submission.HashId })
             .ToListAsync(cancellationToken);
 
         if (drafts.Count == 0)

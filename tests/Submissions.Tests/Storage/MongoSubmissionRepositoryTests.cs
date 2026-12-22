@@ -85,6 +85,34 @@ public sealed class MongoSubmissionRepositoryTests
             token);
     }
 
+    /// <summary>Deletes every draft of the user on the holding, by filter, and returns the ids of those it found.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task ShouldDeleteTheUsersDraftsOnTheCphAndReturnTheirHashIds()
+    {
+        var draft = CreateSubmission();
+        results = [draft];
+        collection.DeleteManyAsync(Arg.Any<FilterDefinition<SubmissionDocument>>(), token)
+            .Returns(new DeleteResult.Acknowledged(1));
+
+        (await repository.DeleteDraftsAsync(draft.Cph, "user-key", token)).ShouldBe([draft.HashId]);
+
+        var expected = BsonDocument.Parse("{ cph: '12/345/6789', userKey: 'user-key', status: 'DRAFT' }");
+        query.ShouldBe(expected);
+        await collection.Received(1).DeleteManyAsync(
+            Arg.Is<FilterDefinition<SubmissionDocument>>(filter => filter.Render(renderArgs).Equals(expected)), token);
+    }
+
+    /// <summary>Deletes nothing when the user has no draft on the holding.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task ShouldDeleteNothingWhenTheUserHasNoDraft()
+    {
+        (await repository.DeleteDraftsAsync("12/345/6789", "user-key", token)).ShouldBeEmpty();
+
+        await collection.DidNotReceive().DeleteManyAsync(Arg.Any<FilterDefinition<SubmissionDocument>>(), Arg.Any<CancellationToken>());
+    }
+
     /// <summary>Returns null when the user has no draft on the holding.</summary>
     /// <returns>The asynchronous test.</returns>
     [Fact]
