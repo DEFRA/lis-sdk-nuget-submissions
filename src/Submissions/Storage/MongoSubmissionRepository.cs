@@ -42,6 +42,31 @@ internal sealed partial class MongoSubmissionRepository : ISubmissionRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyCollection<string>> DeleteDraftsAsync(string cph, string userKey, CancellationToken cancellationToken = default)
+    {
+        await EnsureIndexesAsync(cancellationToken);
+
+        var drafts = await collection
+            .Find(submission => submission.Cph == cph
+                && submission.UserKey == userKey
+                && submission.Status == SubmissionStatus.Draft)
+            .ToListAsync(cancellationToken);
+
+        if (drafts.Count == 0)
+        {
+            return [];
+        }
+
+        // The filter, not the ids, decides what goes: a draft added since the find is still the user's draft on the CPH.
+        await collection.DeleteManyAsync(
+            submission => submission.Cph == cph
+                && submission.UserKey == userKey
+                && submission.Status == SubmissionStatus.Draft,
+            cancellationToken);
+
+        return [.. drafts.Select(draft => draft.HashId)];
+    }
+
     public async Task<bool> TryInsertDraftAsync(SubmissionDocument submission, CancellationToken cancellationToken = default)
     {
         await EnsureIndexesAsync(cancellationToken);

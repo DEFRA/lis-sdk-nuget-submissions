@@ -90,8 +90,16 @@ public sealed class NamedSubmissionTests
         vetcheck.Stored.ShouldHaveSingleItem().HashId.ShouldBe(vetcheckId);
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).ToArray();
         var names = endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName).ToArray();
-        names.Length.ShouldBe(22);
-        names.Distinct().Count().ShouldBe(22);
+        names.Length.ShouldBe(26);
+        names.Distinct().Count().ShouldBe(26);
+        names.ShouldContain("register.GetDraftSubmission");
+        names.ShouldContain("vetcheck.ReplaceDraftSubmission");
+        using var noDraft = await client.GetAsync("/vetcheck-submissions/12/345/6790/draft", token);
+        noDraft.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var replaced = await client.PostAsync("/vetcheck-submissions/12/345/6789/draft", null, token);
+        replaced.StatusCode.ShouldBe(HttpStatusCode.OK);
+        vetcheck.Stored.ShouldHaveSingleItem().HashId.ShouldNotBe(vetcheckId);
+        register.Stored.ShouldHaveSingleItem().Status.ShouldBe(SubmissionStatus.Submitted);
     }
 
     /// <summary>Uses different default Mongo collections and supports a named database override.</summary>

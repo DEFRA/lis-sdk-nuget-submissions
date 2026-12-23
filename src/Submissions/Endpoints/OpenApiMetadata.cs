@@ -15,6 +15,20 @@ internal static class OpenApiMetadata
         public const string Description = "Resumes the draft identified by the key query parameter. Without a key, resumes the user's draft for the CPH, creating one if none exists. Returns its submission id and summary. The CPH is supplied as county, parish and holding route segments. 400 when the CPH is invalid, 404 when the key is unknown or belongs to another CPH or another user, 409 when the selected submission has already been submitted or a new draft cannot be created after retrying.";
     }
 
+    public static class GetDraft
+    {
+        public const string Name = "GetDraftSubmission";
+        public const string Summary = "Gets the user's draft for a CPH.";
+        public const string Description = "Returns the user's open draft for the CPH supplied as county, parish and holding route segments, with its properties and animal summaries. Never creates, changes or deletes anything. 400 when the CPH is invalid, 404 when the user has no draft on the CPH.";
+    }
+
+    public static class ReplaceDraft
+    {
+        public const string Name = "ReplaceDraftSubmission";
+        public const string Summary = "Replaces the user's draft for a CPH with a new empty one.";
+        public const string Description = "Deletes every draft the user has for the CPH supplied as county, parish and holding route segments, and returns a new empty draft with a new submission id. Submitted submissions, other users' drafts and other CPHs are untouched. 400 when the CPH is invalid, 409 when a new draft cannot be created after retrying.";
+    }
+
     public static class GetSubmission
     {
         public const string Name = "GetSubmission";

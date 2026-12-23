@@ -60,6 +60,96 @@ public sealed class SubmissionServiceTests
         repository.ReceivedCalls().ShouldBeEmpty();
     }
 
+    /// <summary>The draft methods refuse an empty user key before storage is touched.</summary>
+    /// <param name="userKey">The user key given.</param>
+    /// <returns>The asynchronous test.</returns>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task DraftMethodsShouldThrowArgumentExceptionForAnEmptyUserKey(string? userKey)
+    {
+        var repository = Substitute.For<ISubmissionRepository>();
+        var service = new SubmissionService(
+            repository,
+            Substitute.For<ISubmissionTransfer>(),
+            TimeProvider.System,
+            NullLogger<SubmissionService>.Instance);
+        var token = TestContext.Current.CancellationToken;
+
+        (await Should.ThrowAsync<ArgumentException>(() => service.GetDraftAsync(Cph, userKey!, token))).ParamName.ShouldBe("userKey");
+        (await Should.ThrowAsync<ArgumentException>(() => service.ReplaceDraftAsync(Cph, userKey!, token))).ParamName.ShouldBe("userKey");
+
+        repository.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    /// <summary>Getting the draft never creates one, and replacing it returns the same draft to the next get.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task GetDraftShouldThrowNotFoundWithoutCreatingAndFindWhatReplaceCreated()
+    {
+        var repository = new InMemorySubmissionRepository();
+        var service = new SubmissionService(
+            repository,
+            new RecordingSubmissionTransfer(),
+            TimeProvider.System,
+            NullLogger<SubmissionService>.Instance);
+        var token = TestContext.Current.CancellationToken;
+
+        await Should.ThrowAsync<SubmissionNotFoundException>(() => service.GetDraftAsync(Cph, "user-a", token));
+        await Should.ThrowAsync<SubmissionNotFoundException>(() => service.GetDraftAsync(Cph, "user-a", token));
+        repository.Stored.ShouldBeEmpty();
+
+        var created = await service.ReplaceDraftAsync(Cph, "user-a", token);
+        var read = await service.GetDraftAsync(Cph, "user-a", token);
+
+        read.SubmissionId.ShouldBe(created.SubmissionId);
+        read.CreatedDate.ShouldBe(created.CreatedDate);
+        created.Status.ShouldBe(SubmissionStatus.Draft);
+        created.Animals.ShouldBeEmpty();
+    }
+
+    /// <summary>Replace deletes every draft of the user on the CPH, however many, and logs old and new ids but not the user key.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task ReplaceDraftShouldDeleteEveryDraftOfTheUserAndLogTheIds()
+    {
+        const string userKey = "secret-user-key";
+        var repository = new InMemorySubmissionRepository();
+        var logger = new RecordingLogger();
+        var service = new SubmissionService(repository, new RecordingSubmissionTransfer(), TimeProvider.System, logger);
+        var token = TestContext.Current.CancellationToken;
+        var older = Draft("AAA-AAA-AAA", userKey, DateTime.UtcNow.AddDays(-2));
+        var newer = Draft("BBB-BBB-BBB", userKey, DateTime.UtcNow.AddDays(-1));
+        repository.Seed(older);
+        repository.Seed(newer);
+
+        var created = await service.ReplaceDraftAsync(Cph, userKey, token);
+
+        repository.Stored.ShouldHaveSingleItem().HashId.ShouldBe(created.SubmissionId);
+        var entry = logger.Entries.ShouldHaveSingleItem();
+        entry.ShouldContain("AAA-AAA-AAA");
+        entry.ShouldContain("BBB-BBB-BBB");
+        entry.ShouldContain(created.SubmissionId);
+        entry.ShouldNotContain("user-key");
+    }
+
+    /// <summary>Replace retries after losing the insert to a concurrent request, then gives up after three attempts.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task ReplaceDraftShouldRetryAfterADuplicateKeyAndGiveUpAfterThreeAttempts()
+    {
+        var repository = new InMemorySubmissionRepository { DraftCreatedByAnotherRequest = Draft("AAA-AAA-AAA", "user-a", DateTime.UtcNow) };
+        var service = new SubmissionService(repository, new RecordingSubmissionTransfer(), TimeProvider.System, NullLogger<SubmissionService>.Instance);
+        var token = TestContext.Current.CancellationToken;
+
+        var created = await service.ReplaceDraftAsync(Cph, "user-a", token);
+
+        repository.Stored.ShouldHaveSingleItem().HashId.ShouldBe(created.SubmissionId);
+        repository.HashIdClashes = 3;
+        await Should.ThrowAsync<DraftSubmissionCreationException>(() => service.ReplaceDraftAsync(Cph, "user-a", token));
+    }
+
     /// <summary>The user key is opaque and kept out of every log message, including the ownership warning.</summary>
     /// <returns>The asynchronous test.</returns>
     [Fact]
@@ -83,6 +173,16 @@ public sealed class SubmissionServiceTests
         logger.Entries.Count.ShouldBe(4);
         logger.Entries.ShouldAllBe(entry => !entry.Contains("user-key", StringComparison.Ordinal));
     }
+
+    private static SubmissionDocument Draft(string hashId, string? userKey, DateTime created) => new()
+    {
+        Id = Guid.NewGuid().ToString(),
+        HashId = hashId,
+        Cph = Cph,
+        CreatedDate = created,
+        Status = SubmissionStatus.Draft,
+        UserKey = userKey,
+    };
 
     private sealed class RecordingLogger : ILogger<SubmissionService>
     {

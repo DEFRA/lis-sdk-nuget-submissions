@@ -45,6 +45,25 @@ public interface ISubmissionService
     Task<SubmissionResponse> StartAsync(string cph, string userKey, string? key, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Returns the user's open draft for the CPH. Never creates, changes or deletes anything.
+    /// </summary>
+    /// <param name="cph">The county/parish/holding number.</param>
+    /// <param name="userKey">The opaque key of the user the submission belongs to.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The draft's id and summary.</returns>
+    Task<SubmissionResponse> GetDraftAsync(string cph, string userKey, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes every draft the user has for the CPH and creates a new empty one.
+    /// Submissions that are not drafts, other users' drafts and drafts without a user key are left alone.
+    /// </summary>
+    /// <param name="cph">The county/parish/holding number.</param>
+    /// <param name="userKey">The opaque key of the user the submission belongs to.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The new draft's id and summary.</returns>
+    Task<SubmissionResponse> ReplaceDraftAsync(string cph, string userKey, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Returns the submission details.
     /// </summary>
     /// <param name="cph">The county/parish/holding number.</param>

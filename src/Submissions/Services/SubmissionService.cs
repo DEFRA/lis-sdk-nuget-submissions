@@ -53,6 +53,57 @@ internal sealed partial class SubmissionService(
         return draft.ToSubmissionResponse();
     }
 
+    public async Task<SubmissionResponse> GetDraftAsync(
+        string cph,
+        string userKey,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
+
+        var normalisedCph = Cph.Normalise(cph);
+        var draft = await repository.FindDraftAsync(normalisedCph, userKey, cancellationToken)
+            ?? throw new SubmissionNotFoundException(normalisedCph);
+
+        return draft.ToSubmissionResponse();
+    }
+
+    public async Task<SubmissionResponse> ReplaceDraftAsync(
+        string cph,
+        string userKey,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userKey);
+
+        var normalisedCph = Cph.Normalise(cph);
+        var replaced = new List<string>();
+
+        for (var attempt = 0; attempt < MaxCreateDraftAttempts; attempt++)
+        {
+            replaced.AddRange(await repository.DeleteDraftsAsync(normalisedCph, userKey, cancellationToken));
+
+            var guid = Guid.NewGuid();
+            var created = new SubmissionDocument
+            {
+                Id = guid.ToString(),
+                HashId = guid.CreateDisplayHash(),
+                Cph = normalisedCph,
+                CreatedDate = TruncateToMilliseconds(timeProvider.GetUtcNow().UtcDateTime),
+                Status = SubmissionStatus.Draft,
+                UserKey = userKey,
+            };
+
+            if (await repository.TryInsertDraftAsync(created, cancellationToken))
+            {
+                LogReplacedDraftSubmission(string.Join(", ", replaced), created.HashId, normalisedCph);
+                return created.ToSubmissionResponse();
+            }
+
+            // A hash id clash or a draft the user's concurrent replace created is cleared and tried again.
+        }
+
+        throw new DraftSubmissionCreationException(normalisedCph);
+    }
+
     public async Task<SubmissionResponse> GetSubmissionAsync(
         string cph,
         string userKey,
@@ -217,6 +268,10 @@ internal sealed partial class SubmissionService(
             ],
         };
     }
+
+    // MongoDB stores milliseconds, so the response to a replace matches what a later get reads back.
+    private static DateTime TruncateToMilliseconds(DateTime value) =>
+        new(value.Ticks - (value.Ticks % TimeSpan.TicksPerMillisecond), value.Kind);
 
     private async Task<SubmissionDocument> FindOrCreateDraftAsync(
         string cph,

@@ -33,6 +33,18 @@ internal sealed class InMemorySubmissionRepository : ISubmissionRepository
             .OrderByDescending(s => s.CreatedDate).FirstOrDefault());
     }
 
+    public void Seed(SubmissionDocument submission) => stored[submission.Id] = submission.ToBson();
+
+    public Task<IReadOnlyCollection<string>> DeleteDraftsAsync(string cph, string userKey, CancellationToken cancellationToken = default)
+    {
+        IReadOnlyCollection<string> deleted = All()
+            .Where(s => s.Cph == cph && s.UserKey == userKey && s.Status == SubmissionStatus.Draft)
+            .Where(s => stored.TryRemove(s.Id, out _))
+            .Select(s => s.HashId)
+            .ToList();
+        return Task.FromResult(deleted);
+    }
+
     public Task<bool> TryInsertDraftAsync(SubmissionDocument submission, CancellationToken cancellationToken = default)
     {
         if (DraftCreatedByAnotherRequest is { } winner)

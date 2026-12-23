@@ -21,6 +21,15 @@ internal interface ISubmissionRepository
     Task<SubmissionDocument?> FindDraftAsync(string cph, string userKey, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Deletes every draft of a user for a CPH. Other statuses, other users' drafts and drafts without a user key are retained.
+    /// </summary>
+    /// <param name="cph">The county parish holding number.</param>
+    /// <param name="userKey">The opaque key of the user the drafts belong to.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The hash ids of the deleted drafts, empty when there were none.</returns>
+    Task<IReadOnlyCollection<string>> DeleteDraftsAsync(string cph, string userKey, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Stores a new draft.
     /// </summary>
     /// <param name="submission">The draft.</param>
